@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مسابقة غريب القرآن</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Noto+Kufi+Arabic:wght@500;700&family=Noto+Naskh+Arabic:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1d1e);--ink:light-dark(#14272a,#e9f3f2);--soft:light-dark(#5b6f71,#9fb6b5);--teal:light-dark(#0f5f62,#0f5f62);--verse:light-dark(#17868b,#5cc6c9);--gold:light-dark(#9a7432,#d9b46a);--goldbg:light-dark(#f6edd9,#3a2f17);--line:light-dark(#dfe8e8,#22393a);--card:light-dark(#f4f8f8,#122a2b);--ok:light-dark(#1d7a46,#4cc882);--okbg:light-dark(#e3f4ea,#13321f);--bad:light-dark(#b3261e,#ff8a80);--badbg:light-dark(#fbe7e5,#3a1714)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:17px/1.6 "Noto Naskh Arabic","Amiri",serif;overflow-x:clip}
+h1,h2,button,.ui{font-family:"Noto Kufi Arabic","Noto Naskh Arabic",sans-serif}
+button{font-size:16px;min-height:44px;border-radius:12px;border:0;cursor:pointer;color:inherit}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.wrap{max-width:760px;margin:0 auto;padding-inline:max(16px,4vw)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:#0f5f62;color:#fff;padding-block:18px 20px}
+header h1{font-size:clamp(26px,6vw,38px);line-height:1.15;margin:0;font-weight:700}
+header .sub{margin:4px 0 16px;color:#cfe7e6;font-size:15px}
+.board{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.team{background:rgba(255,255,255,.1);border-radius:16px;padding:10px 12px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px;text-align:center}
+.team .nm{grid-column:1/-1;font-size:15px;color:#f3e2b8}
+.team .sc{font:700 40px/1 "Noto Kufi Arabic",sans-serif}
+.team button{background:rgba(255,255,255,.16);color:#fff;width:44px;font-size:20px;padding:0}
+</style>
+<header>
+  <div class="wrap">
+    <h1>مسابقة غريب القرآن</h1>
+    <p class="sub ui"><a href="index.html" style="color:#f3e2b8">المسابقة الجماعية</a> · حملة الخلف للحج والعمرة · ٤٩ سؤالاً في معاني الكلمات القرآنية</p>
+    <div class="board ui">
+      <div class="team"><div class="nm">المعتمرون</div><button id="m-minus" data-adj="m,-1" aria-label="إنقاص نقطة من المعتمرين">−</button><div class="sc" id="sc-m">0</div><button id="m-plus" data-adj="m,1" aria-label="إضافة نقطة للمعتمرين">+</button></div>
+      <div class="team"><div class="nm">المعتمرات</div><button id="w-minus" data-adj="w,-1" aria-label="إنقاص نقطة من المعتمرات">−</button><div class="sc" id="sc-w">0</div><button id="w-plus" data-adj="w,1" aria-label="إضافة نقطة للمعتمرات">+</button></div>
+    </div>
+  </div>
+</header>
+
+<style>
+main{padding-block:18px 8px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;color:var(--soft);font-size:15px}
+.prog{height:6px;background:var(--line);border-radius:6px;margin:8px 0 18px;overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:var(--gold);border-radius:6px;transition:width .25s}
+.ask{font:700 19px/1.5 "Noto Kufi Arabic",sans-serif;margin:0 0 10px}
+.ask .w{font-family:"Amiri",serif;color:var(--gold);font-size:30px;font-weight:700}
+.verse{background:var(--card);border-radius:18px;padding:18px 16px 12px;text-align:center}
+.verse p{font:400 clamp(24px,6vw,30px)/1.9 "Amiri",serif;color:var(--verse);margin:0}
+.verse mark{background:var(--goldbg);color:var(--gold);font-weight:700;border-radius:8px;padding:0 6px}
+.ref{color:var(--soft);font-size:15px;margin-top:6px}
+.opts{display:grid;gap:10px;margin:18px 0}
+.opt{display:flex;align-items:center;gap:12px;text-align:start;background:var(--bg);border:2px solid var(--line);padding:12px 14px;font:500 18px/1.5 "Noto Naskh Arabic",serif}
+.opt b{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--card);font:700 16px "Noto Kufi Arabic",sans-serif;color:var(--teal)}
+.opt.sel{border-color:var(--gold);background:var(--goldbg)}
+.opt.ok{border-color:var(--ok);background:var(--okbg)}
+.opt.ok b{background:var(--ok);color:#fff}
+.opt.bad{border-color:var(--bad);background:var(--badbg)}
+.opt.bad b{background:var(--bad);color:#fff}
+.reveal{width:100%;background:var(--gold);color:#fff;font-weight:700;font-size:18px;min-height:52px}
+.exp{border-inline-start:4px solid var(--ok);background:var(--okbg);border-radius:12px;padding:12px 14px;margin-bottom:14px}
+.exp p{margin:0 0 6px}.exp p:last-child{margin:0}
+.exp .ab{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}
+.exp .ab span{display:block;font:700 14px "Noto Kufi Arabic",sans-serif;color:var(--teal)}
+:root[data-theme=dark] .exp .ab span{color:#5cc6c9}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .exp .ab span{color:#5cc6c9}}
+.award{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:8px}
+.award button{background:var(--card);border:2px solid var(--line);font-size:15px;padding:6px}
+.award button.on{background:#0f5f62;border-color:#0f5f62;color:#fff}
+.nav{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin:18px 0}
+.nav button{background:var(--card);border:2px solid var(--line);font-weight:700}
+.nav #next{background:#0f5f62;border-color:#0f5f62;color:#fff}
+.nav button:disabled{opacity:.4;cursor:default}
+</style>
+<main class="wrap" id="q">
+  <div class="top ui"><span id="num">السؤال ١ من ٤٩</span><span id="state"></span></div>
+  <div class="prog"><i id="bar"></i></div>
+  <p class="ask">ما معنى <span class="w" id="word"></span> في قوله تعالى:</p>
+  <div class="verse"><p id="verse"></p><div class="ref ui" id="ref"></div></div>
+  <div class="opts" id="opts"></div>
+  <button class="reveal" id="reveal">إظهار الإجابة</button>
+  <div id="after" hidden>
+    <div class="exp" id="exp"></div>
+    <div class="award ui" id="award">
+      <button data-t="m" id="aw-m">نقطة للمعتمرين</button>
+      <button data-t="w" id="aw-w">نقطة للمعتمرات</button>
+      <button data-t="n" id="aw-n">لم يُجب أحد</button>
+    </div>
+  </div>
+  <div class="nav"><button id="prev">السابق</button><button id="next">التالي</button></div>
+</main>
+
+<style>
+.all{padding-block:4px 28px}
+.all details{background:var(--card);border-radius:16px;padding:12px 14px}
+.all summary{cursor:pointer;font:700 16px "Noto Kufi Arabic",sans-serif;min-height:32px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:6px;margin-top:12px}
+.grid button{background:var(--bg);border:2px solid var(--line);font-size:15px;padding:0}
+.grid button.cur{border-color:var(--gold)}
+.grid button.m{background:#0f5f62;color:#fff;border-color:#0f5f62}
+.grid button.w{background:var(--gold);color:#fff;border-color:var(--gold)}
+.grid button.n{background:var(--line)}
+.key{display:flex;flex-wrap:wrap;gap:12px;font-size:14px;color:var(--soft);margin-top:10px}
+.key i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-inline-end:4px;vertical-align:-1px}
+.foot{color:var(--soft);font-size:14px;margin-top:16px}
+.reset{background:transparent;border:2px solid var(--line);color:var(--bad);margin-top:6px;padding-inline:16px}
+.confirm{background:var(--badbg);border-radius:12px;padding:12px 14px;margin-top:10px}
+.confirm p{margin:0 0 8px}
+.confirm button{padding-inline:18px;margin-inline-end:8px}
+#yes{background:var(--bad);color:#fff}#no{background:var(--card)}
+</style>
+<section class="wrap all">
+  <details>
+    <summary>كل الأسئلة</summary>
+    <div class="grid ui" id="grid"></div>
+    <div class="key"><span><i style="background:#0f5f62"></i>للمعتمرين</span><span><i style="background:var(--gold)"></i>للمعتمرات</span><span><i style="background:var(--line)"></i>لم يُجب أحد</span></div>
+  </details>
+  <p class="foot">المعاني مأخوذة من بطاقات المسابقة، والروايات المنقولة عن أهل البيت (ع) من كتب الإمامية. يُستحسن أن يراجعها شيخ الباص قبل المسابقة.</p>
+  <button class="reset ui" id="reset">مسابقة جديدة (تصفير النتائج)</button>
+  <div class="confirm ui" id="confirm" hidden><p>سيُمسح كل شيء: النقاط والإجابات، ويعود العرض إلى السؤال الأول.</p><button id="yes">نعم، صفّر</button><button id="no">تراجع</button></div>
+</section>
+
+<script type="module">
+import { Q } from './questions.js';
+{
+const L=['أ','ب','ج','د'],KEY='khalaf-gharib-bus-v1',N=Q.length;
+const ar=n=>String(n).replace(/\d/g,d=>'٠١٢٣٤٥٦٧٨٩'[d]);
+const fresh=()=>({i:0,picked:{},shown:{},award:{},adj:{m:0,w:0}});
+let S=fresh();
+const $=id=>document.getElementById(id);
+const O=Q.map((q,i)=>{const a=q.d.slice(),p=(i*5+2)%4;a.splice(p,0,q.c);return{a,p}});
+const mark=v=>v.replace(/\[\[(.+?)\]\]/g,'<mark>$1</mark>');
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const score=t=>{let n=S.adj[t]||0;for(const k in S.award)if(S.award[k]===t)n++;return n};
+const tn={m:'نقطة للمعتمرين',w:'نقطة للمعتمرات',n:'لم يُجب أحد'};
+
+function render(){
+  const i=S.i,q=Q[i],o=O[i],shown=!!S.shown[i],pk=S.picked[i];
+  $('num').textContent='السؤال '+ar(i+1)+' من '+ar(N);
+  $('state').textContent=S.award[i]?tn[S.award[i]]:'';
+  $('bar').style.width=((i+1)/N*100)+'%';
+  $('word').textContent='﴿'+q.w+'﴾';
+  $('verse').innerHTML='﴿ '+mark(q.v)+' ﴾';
+  $('ref').textContent='سورة '+q.s+' – الآية '+ar(q.a);
+  $('opts').innerHTML=o.a.map((t,k)=>{
+    let c='opt';
+    if(shown){if(k===o.p)c+=' ok';else if(k===pk)c+=' bad'}
+    else if(k===pk)c+=' sel';
+    return '<button class="'+c+'" data-k="'+k+'" id="op'+k+'"><b>'+L[k]+'</b><span>'+t+'</span></button>'
+  }).join('');
+  $('reveal').hidden=shown;
+  $('after').hidden=!shown;
+  if(shown){
+    let h='<p><strong>الجواب:</strong> '+L[o.p]+') '+q.c+'</p>';
+    if(q.n)h+='<p>'+q.n+'</p>';
+    if(q.ab)h+='<p class="ab"><span>من روايات أهل البيت (ع)</span>'+q.ab+'</p>';
+    $('exp').innerHTML=h;
+  }
+  for(const t of['m','w','n'])$('aw-'+t).classList.toggle('on',S.award[i]===t);
+  $('sc-m').textContent=ar(score('m'));
+  $('sc-w').textContent=ar(score('w'));
+  $('prev').disabled=i===0;
+  $('next').disabled=i===N-1;
+  $('grid').innerHTML=Q.map((_,k)=>'<button data-g="'+k+'" id="g'+k+'" class="'+(k===i?'cur ':'')+(S.award[k]||'')+'" aria-label="السؤال '+ar(k+1)+'">'+ar(k+1)+'</button>').join('');
+  save();
+}
+const go=k=>{if(k<0||k>=N)return;S.i=k;render();$('q').scrollIntoView({block:'start'})};
+
+$('opts').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b||S.shown[S.i])return;const k=+b.dataset.k;if(S.picked[S.i]===k)delete S.picked[S.i];else S.picked[S.i]=k;render()});
+$('reveal').addEventListener('click',()=>{S.shown[S.i]=1;render()});
+$('award').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;const t=b.dataset.t;if(S.award[S.i]===t)delete S.award[S.i];else S.award[S.i]=t;render()});
+document.querySelector('.board').addEventListener('click',e=>{const b=e.target.closest('[data-adj]');if(!b)return;const[t,d]=b.dataset.adj.split(',');S.adj[t]=(S.adj[t]||0)+(+d);render()});
+$('prev').addEventListener('click',()=>go(S.i-1));
+$('next').addEventListener('click',()=>go(S.i+1));
+$('grid').addEventListener('click',e=>{const b=e.target.closest('[data-g]');if(b)go(+b.dataset.g)});
+$('reset').addEventListener('click',()=>{$('confirm').hidden=false});
+$('no').addEventListener('click',()=>{$('confirm').hidden=true});
+$('yes').addEventListener('click',()=>{S=fresh();$('confirm').hidden=true;render();$('q').scrollIntoView({block:'start'})});
+addEventListener('keydown',e=>{if(e.target.closest('input,textarea'))return;if(e.key==='ArrowLeft')go(S.i+1);if(e.key==='ArrowRight')go(S.i-1)});
+
+function start(d){
+  try{const r=localStorage.getItem(KEY);if(r)S=Object.assign(fresh(),JSON.parse(r))}catch(e){}
+  if(d&&d.S)S=Object.assign(fresh(),d.S);
+  if(!(S.i>=0&&S.i<N))S.i=0;
+  render();
+}
+start({});
+}
+</script>
+</body>
+</html>

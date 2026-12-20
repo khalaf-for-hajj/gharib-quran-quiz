@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مسابقة غريب القرآن</title>
+<meta name="description" content="مسابقة جماعية مباشرة في معاني غريب القرآن — حملة الخلف للحج والعمرة">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Noto+Kufi+Arabic:wght@500;700&family=Noto+Naskh+Arabic:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#fff;--ink:#14272a;--soft:#5b6f71;--teal:#0f5f62;--verse:#17868b;--gold:#9a7432;--goldbg:#f6edd9;--line:#dfe8e8;--card:#f4f8f8;--ok:#1d7a46;--okbg:#e3f4ea;--bad:#b3261e;--badbg:#fbe7e5}
+@media (prefers-color-scheme:dark){:root{--bg:#0b1d1e;--ink:#e9f3f2;--soft:#9fb6b5;--verse:#5cc6c9;--gold:#d9b46a;--goldbg:#3a2f17;--line:#22393a;--card:#122a2b;--ok:#4cc882;--okbg:#13321f;--bad:#ff8a80;--badbg:#3a1714}}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:17px/1.6 "Noto Naskh Arabic","Amiri",serif;overflow-x:clip}
+h1,h2,h3,button,input,select,.ui{font-family:"Noto Kufi Arabic","Noto Naskh Arabic",sans-serif}
+h2{font-size:22px;line-height:1.3;margin:0 0 12px}
+button{font-size:16px;min-height:48px;border-radius:12px;border:0;cursor:pointer;color:inherit;padding:8px 16px}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+input,select{font-size:18px;min-height:50px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink);padding:8px 14px;width:100%}
+.wrap{max-width:760px;margin:0 auto;padding-inline:max(16px,4vw)}
+.main{background:var(--teal);color:#fff;font-weight:700;width:100%}
+.alt{background:var(--card);border:2px solid var(--line);width:100%}
+.goldb{background:var(--gold);color:#fff;font-weight:700;width:100%}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.row>*{flex:1 1 140px}
+.card{background:var(--card);border-radius:18px;padding:16px;margin-bottom:14px}
+.muted{color:var(--soft);font-size:15px}
+.stack>*+*{margin-top:10px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:#0f5f62;color:#fff;padding-block:16px 18px}
+header .in{display:flex;align-items:center;gap:12px}
+header img{height:52px;width:auto;border-radius:10px;background:#fff;padding:3px}
+header h1{font-size:clamp(24px,6vw,34px);line-height:1.15;margin:0}
+header p{margin:2px 0 0;color:#cfe7e6;font-size:14px}
+.demo{background:#f6edd9;color:#5a4314;font:500 14px/1.5 "Noto Kufi Arabic",sans-serif;padding:8px 16px;text-align:center}
+</style>
+<header><div class="wrap in">
+  <img src="logo.png" alt="شعار حملة الخلف" onerror="this.remove()">
+  <div><h1>مسابقة غريب القرآن</h1><p>حملة الخلف للحج والعمرة</p></div>
+</div></header>
+<div class="demo" id="demo" hidden>وضع تجريبي: تعمل المسابقة بين نوافذ هذا المتصفح فقط. أضف إعدادات Firebase في ملف config.js لتعمل بين الأجهزة.</div>
+
+<style>
+main{padding-block:18px 32px}
+.code{font:700 clamp(52px,16vw,88px)/1 "Noto Kufi Arabic",sans-serif;letter-spacing:.08em;color:var(--teal);text-align:center;direction:ltr}
+@media (prefers-color-scheme:dark){.code{color:#5cc6c9}}
+.qr{display:grid;place-items:center;margin:10px 0}
+.qr canvas,.qr img{background:#fff;padding:10px;border-radius:12px;max-width:220px}
+.link{direction:ltr;text-align:center;font-size:14px;color:var(--soft);overflow-wrap:anywhere}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;color:var(--soft);font-size:15px}
+.prog{height:6px;background:var(--line);border-radius:6px;margin:8px 0 16px;overflow:hidden}
+.prog i{display:block;height:100%;background:var(--gold);border-radius:6px}
+.ask{font:700 18px/1.5 "Noto Kufi Arabic",sans-serif;margin:0 0 10px}
+.ask .w{font-family:"Amiri",serif;color:var(--gold);font-size:28px}
+.verse{background:var(--card);border-radius:18px;padding:16px 14px 10px;text-align:center}
+.verse p{font:400 clamp(22px,5.6vw,30px)/1.9 "Amiri",serif;color:var(--verse);margin:0}
+.verse mark{background:var(--goldbg);color:var(--gold);font-weight:700;border-radius:8px;padding:0 6px}
+.ref{color:var(--soft);font-size:14px;margin-top:4px}
+.opts{display:grid;gap:10px;margin:16px 0}
+.opt{position:relative;overflow:hidden;display:flex;align-items:center;gap:12px;text-align:start;background:var(--bg);border:2px solid var(--line);padding:12px 14px;font:500 18px/1.5 "Noto Naskh Arabic",serif;width:100%}
+.opt b{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--card);font:700 16px "Noto Kufi Arabic",sans-serif;color:var(--teal);position:relative}
+.opt span{position:relative;flex:1}
+.opt em{position:relative;font:700 15px "Noto Kufi Arabic",sans-serif;font-style:normal;color:var(--soft)}
+.opt .fill{position:absolute;inset-block:0;inset-inline-start:0;background:var(--goldbg);opacity:.8}
+.opt:disabled{opacity:.55}.opt.sel,.opt.sel:disabled{opacity:1;border-color:var(--gold);background:var(--goldbg)}
+.opt.ok{border-color:var(--ok);background:var(--okbg)}.opt.ok b{background:var(--ok);color:#fff}
+.opt.bad{border-color:var(--bad);background:var(--badbg)}.opt.bad b{background:var(--bad);color:#fff}
+.exp{border-inline-start:4px solid var(--ok);background:var(--okbg);border-radius:12px;padding:12px 14px;margin-bottom:14px}
+.exp p{margin:0 0 6px}.exp p:last-child{margin:0}
+.exp .ab{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}
+.exp .ab span{display:block;font:700 14px "Noto Kufi Arabic",sans-serif;color:var(--verse)}
+.banner{border-radius:16px;padding:16px;text-align:center;font:700 22px/1.4 "Noto Kufi Arabic",sans-serif;margin-bottom:14px}
+.banner.ok{background:var(--okbg);color:var(--ok)}.banner.bad{background:var(--badbg);color:var(--bad)}.banner.none{background:var(--card);color:var(--soft)}
+.sb{display:grid;gap:8px}
+.sb .r{display:grid;grid-template-columns:2em minmax(0,1fr) auto;gap:10px;align-items:center;font-family:"Noto Kufi Arabic",sans-serif}
+.sb .n{font-weight:700;color:var(--soft);text-align:center}
+.sb .bar{height:12px;background:var(--line);border-radius:8px;overflow:hidden;margin-top:4px}
+.sb .bar i{display:block;height:100%;background:var(--teal);border-radius:8px}
+.sb .me .bar i{background:var(--gold)}
+.sb .me .nm{color:var(--gold)}
+.sb .s{font:700 26px/1 "Noto Kufi Arabic",sans-serif;min-width:2.2em;text-align:center}
+.sb .plus{font-size:14px;color:var(--ok);font-weight:700}
+.groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.gbtn{background:var(--bg);border:2px solid var(--line);font-weight:700;width:100%}
+.gbtn.on{background:var(--teal);color:#fff;border-color:var(--teal)}
+.gcol{background:var(--bg);border:2px solid var(--line);border-radius:14px;padding:10px 12px}
+.gcol h3{font-size:16px;margin:0 0 6px;display:flex;justify-content:space-between;gap:8px}
+.gcol ul{margin:0;padding-inline-start:18px;font-size:15px;color:var(--soft)}
+.ginp{display:grid;grid-template-columns:minmax(0,1fr) 48px;gap:8px}
+.ginp button{background:var(--card);border:2px solid var(--line);padding:0;font-size:22px}
+.big{font:700 26px/1.4 "Noto Kufi Arabic",sans-serif;text-align:center;margin:6px 0}
+.wait{text-align:center;padding:24px 8px}
+.wait .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--gold);margin:0 4px;animation:p 1.2s infinite}
+.wait .dot:nth-child(2){animation-delay:.2s}.wait .dot:nth-child(3){animation-delay:.4s}
+@keyframes p{0%,100%{opacity:.25}50%{opacity:1}}
+.toast{position:fixed;inset-inline:16px;bottom:16px;max-width:560px;margin:auto;background:#14272a;color:#fff;border-radius:12px;padding:12px 16px;font:500 15px "Noto Kufi Arabic",sans-serif;text-align:center;z-index:9}
+.linkbtn{background:none;color:var(--soft);text-decoration:underline;min-height:44px;padding:4px 8px;font-size:15px}
+.chk{display:flex;gap:10px;align-items:center;font-family:"Noto Kufi Arabic",sans-serif;font-size:16px;min-height:44px}
+.chk input{width:22px;height:22px;min-height:0}
+</style>
+<main class="wrap" id="app"><p class="muted ui">جارٍ التحميل…</p></main>
+<div class="toast" id="toast" hidden></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
