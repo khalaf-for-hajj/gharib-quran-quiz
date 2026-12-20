@@ -34,6 +34,7 @@ header .sub{margin:4px 0 16px;color:#cfe7e6;font-size:15px}
 </style>
 <header>
   <div class="wrap">
+    <img src="logo.png" alt="شعار حملة الخلف" onerror="this.remove()" style="float:left;height:64px;width:auto;border-radius:10px;background:#fff;padding:3px">
     <h1>مسابقة غريب القرآن</h1>
     <p class="sub ui"><a href="index.html" style="color:#f3e2b8">المسابقة الجماعية</a> · حملة الخلف للحج والعمرة · ٤٩ سؤالاً في معاني الكلمات القرآنية</p>
     <div class="board ui">
@@ -62,6 +63,14 @@ main{padding-block:18px 8px}
 .opt.ok b{background:var(--ok);color:#fff}
 .opt.bad{border-color:var(--bad);background:var(--badbg)}
 .opt.bad b{background:var(--bad);color:#fff}
+.btimer{display:flex;align-items:center;gap:10px;margin-top:14px}
+.btimer .tb{flex:1;height:14px;background:var(--line);border-radius:8px;overflow:hidden}
+.btimer .tb i{display:block;height:100%;width:100%;background:#0f5f62;border-radius:8px;transition:width .2s linear}
+.btimer span{font:700 28px/1 "Noto Kufi Arabic",sans-serif;min-width:1.6em;text-align:center;color:var(--verse)}
+.btimer button{background:#0f5f62;color:#fff;font-weight:700;padding:0 14px}
+.btimer select{font:16px "Noto Kufi Arabic",sans-serif;min-height:44px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink);padding:0 6px}
+.btimer.warn .tb i{background:var(--bad)}.btimer.warn span{color:var(--bad)}
+.btimer.over span{font-size:18px;color:var(--bad)}
 .reveal{width:100%;background:var(--gold);color:#fff;font-weight:700;font-size:18px;min-height:52px}
 .exp{border-inline-start:4px solid var(--ok);background:var(--okbg);border-radius:12px;padding:12px 14px;margin-bottom:14px}
 .exp p{margin:0 0 6px}.exp p:last-child{margin:0}
@@ -82,6 +91,11 @@ main{padding-block:18px 8px}
   <div class="prog"><i id="bar"></i></div>
   <p class="ask">ما معنى <span class="w" id="word"></span> في قوله تعالى:</p>
   <div class="verse"><p id="verse"></p><div class="ref ui" id="ref"></div></div>
+  <div class="btimer ui" id="btimer">
+    <div class="tb"><i id="tbar"></i></div><span id="tnum">٣٠</span>
+    <button id="tgo">ابدأ الوقت</button>
+    <select id="tdur" aria-label="مدة كل سؤال"><option value="15">١٥ ث</option><option value="20">٢٠ ث</option><option value="30">٣٠ ث</option><option value="45">٤٥ ث</option><option value="60">٦٠ ث</option></select>
+  </div>
   <div class="opts" id="opts"></div>
   <button class="reveal" id="reveal">إظهار الإجابة</button>
   <div id="after" hidden>
@@ -169,10 +183,22 @@ function render(){
   $('grid').innerHTML=Q.map((_,k)=>'<button data-g="'+k+'" id="g'+k+'" class="'+(k===i?'cur ':'')+(S.award[k]||'')+'" aria-label="السؤال '+ar(k+1)+'">'+ar(k+1)+'</button>').join('');
   save();
 }
-const go=k=>{if(k<0||k>=N)return;S.i=k;render();$('q').scrollIntoView({block:'start'})};
+// ---- المؤقت ----
+let tDur=30,tEnd=null,tI=null,actx=null;
+try{tDur=+localStorage.getItem('khalaf-bus-timer')||30}catch(e){}
+const unlock=()=>{try{actx=actx||new(window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume()}catch(e){}};
+const beep=()=>{try{const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=660;g.gain.value=.15;o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+.4)}catch(e){}};
+function tShow(r){$('tnum').textContent=tEnd!==null&&r===0?'انتهى الوقت':ar(Math.ceil(r));$('tbar').style.width=(r/tDur*100)+'%';$('btimer').classList.toggle('warn',tEnd!==null&&r<=5);$('btimer').classList.toggle('over',tEnd!==null&&r===0)}
+function tStop(){clearInterval(tI);tI=null;tEnd=null;$('tgo').textContent='ابدأ الوقت';tShow(tDur)}
+function tStart(){unlock();tEnd=Date.now()+tDur*1000;$('tgo').textContent='إيقاف';clearInterval(tI);tI=setInterval(()=>{const r=Math.max(0,(tEnd-Date.now())/1000);tShow(r);if(r===0){clearInterval(tI);tI=null;beep();$('tgo').textContent='إعادة'}},200)}
+$('tgo').addEventListener('click',()=>{if(tI)tStop();else tStart()});
+$('tdur').value=String(tDur);
+$('tdur').addEventListener('change',e=>{tDur=+e.target.value;try{localStorage.setItem('khalaf-bus-timer',tDur)}catch(x){}tStop()});
+tShow(tDur);
+const go=k=>{if(k<0||k>=N)return;S.i=k;tStop();render();$('q').scrollIntoView({block:'start'})};
 
 $('opts').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b||S.shown[S.i])return;const k=+b.dataset.k;if(S.picked[S.i]===k)delete S.picked[S.i];else S.picked[S.i]=k;render()});
-$('reveal').addEventListener('click',()=>{S.shown[S.i]=1;render()});
+$('reveal').addEventListener('click',()=>{S.shown[S.i]=1;clearInterval(tI);tI=null;render()});
 $('award').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;const t=b.dataset.t;if(S.award[S.i]===t)delete S.award[S.i];else S.award[S.i]=t;render()});
 document.querySelector('.board').addEventListener('click',e=>{const b=e.target.closest('[data-adj]');if(!b)return;const[t,d]=b.dataset.adj.split(',');S.adj[t]=(S.adj[t]||0)+(+d);render()});
 $('prev').addEventListener('click',()=>go(S.i-1));

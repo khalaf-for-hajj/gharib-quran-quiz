@@ -20,8 +20,12 @@ async function makeDB() {
     const app = A.initializeApp(firebaseConfig);
     const cred = await U.signInAnonymously(U.getAuth(app));
     const db = D.getDatabase(app);
+    let off = 0; // فرق ساعة الجهاز عن ساعة الخادم، حتى يتطابق المؤقت عند الجميع
+    D.onValue(D.ref(db, '.info/serverTimeOffset'), s => (off = s.val() || 0));
     return {
       uid: cred.user.uid, demo: false,
+      now: () => Date.now() + off,
+      ts: () => D.serverTimestamp(),
       get: async p => (await D.get(D.ref(db, p))).val(),
       set: (p, v) => D.set(D.ref(db, p), v),
       update: (p, v) => D.update(D.ref(db, p), v),
@@ -44,6 +48,8 @@ async function makeDB() {
   if (!uid) { uid = 'u' + Math.random().toString(36).slice(2, 10); sessionStorage.setItem('khalaf-demo-uid', uid); }
   return {
     uid, demo: true,
+    now: () => Date.now(),
+    ts: () => Date.now(),
     get: async p => at(read(), p) ?? null,
     set: async (p, v) => { const t = read(); put(t, p, v); save(t); },
     update: async (p, v) => { const t = read(); for (const k in v) put(t, p + '/' + k, v[k]); save(t); },
@@ -54,7 +60,7 @@ async function makeDB() {
 /* ---------- الحالة ---------- */
 let DB = null, room = null, unsub = null;
 let ses = loadSes();            // { role: 'host' | 'player' | 'setup' | null, code }
-let draft = { groups: ['المجموعة الأولى', 'المجموعة الثانية'], count: 20, shuffle: true };
+let draft = { groups: ['المجموعة الأولى', 'المجموعة الثانية'], count: 20, shuffle: true, timer: 30 };
 let join = { g: null, name: '' };
 let homeCode = new URLSearchParams(location.search).get('r') || '';
 
@@ -95,13 +101,48 @@ function gain() { // نقاط السؤال الحالي لكل مجموعة
   return s;
 }
 
+/* ---------- المؤقت ---------- */
+const TIMES = [0, 15, 20, 30, 45, 60];
+const limit = () => +(room && room.meta && room.meta.timer) || 0;
+function left() { // الثواني المتبقية، أو null إذا لا يوجد مؤقت
+  const st = room && room.state, T = limit();
+  if (!T || !st || st.phase !== 'question' || typeof st.t0 !== 'number') return null;
+  return Math.max(0, T - (DB.now() - st.t0) / 1000);
+}
+const timeUp = () => left() === 0;
+let beepCtx = null;
+function beep() {
+  try {
+    beepCtx = beepCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = beepCtx.createOscillator(), g = beepCtx.createGain();
+    o.frequency.value = 660; g.gain.value = 0.15; o.connect(g); g.connect(beepCtx.destination);
+    o.start(); o.stop(beepCtx.currentTime + 0.35);
+  } catch (e) { }
+}
+let doneFor = null, autoFor = null;
+function tick() {
+  const r = left(), el = $('timer');
+  if (el && r !== null) {
+    const T = limit();
+    $('tnum').textContent = ar(Math.ceil(r));
+    $('tbar').style.width = (r / T * 100) + '%';
+    el.classList.toggle('warn', r <= 5);
+  }
+  if (r === 0 && doneFor !== room.state.i) {      // انتهى الوقت: مرة واحدة لكل سؤال
+    doneFor = room.state.i; beep();
+    if (ses.role === 'host') act.reveal(); else render();
+  }
+}
+setInterval(() => { if (DB && room && room.state && room.state.phase === 'question') tick(); }, 250);
+
 /* ---------- قطع الواجهة ---------- */
 function qHead() {
   const { st, q } = thisQ(), n = order().length;
   return `<div class="top ui"><span>السؤال ${ar(st.i + 1)} من ${ar(n)}</span><span>${esc(room.meta.title || '')}</span></div>
   <div class="prog"><i style="width:${(st.i + 1) / n * 100}%"></i></div>
   <p class="ask">ما معنى <span class="w">﴿${q.w}﴾</span> في قوله تعالى:</p>
-  <div class="verse"><p>﴿ ${mark(q.v)} ﴾</p><div class="ref ui">سورة ${q.s} – الآية ${ar(q.a)}</div></div>`;
+  <div class="verse"><p>﴿ ${mark(q.v)} ﴾</p><div class="ref ui">سورة ${q.s} – الآية ${ar(q.a)}</div></div>
+  ${st.phase === 'question' && limit() ? `<div class="timer ui" id="timer"><div class="tb"><i id="tbar"></i></div><span id="tnum">${ar(limit())}</span></div>` : ''}`;
 }
 function explain(q, o) {
   let h = `<div class="exp"><p><strong>الجواب:</strong> ${L[o.p]}) ${q.c}</p>`;
@@ -149,6 +190,8 @@ function setup() {
   <div class="card stack">
     <label class="ui" for="count">عدد الأسئلة</label>
     <select id="count">${[10, 20, 30, Q.length].map(n => `<option value="${n}" ${+draft.count === n ? 'selected' : ''}>${n === Q.length ? 'كل الأسئلة (' + ar(n) + ')' : ar(n) + ' سؤالاً'}</option>`).join('')}</select>
+    <label class="ui" for="timerSel">الوقت لكل سؤال</label>
+    <select id="timerSel">${TIMES.map(t => `<option value="${t}" ${+draft.timer === t ? 'selected' : ''}>${t ? ar(t) + ' ثانية' : 'بدون وقت (المقدّم يُظهر الجواب)'}</option>`).join('')}</select>
     <label class="chk"><input type="checkbox" id="shuffle" ${draft.shuffle ? 'checked' : ''}> ترتيب عشوائي للأسئلة</label>
   </div>
   <button class="main" data-act="create">فتح الغرفة</button>
@@ -174,9 +217,14 @@ function hostLobby() {
 function hostQuestion() {
   const { o, ans } = thisQ(), P = players(), total = Object.keys(P).length;
   const n = Object.keys(ans).filter(u => P[u]).length;
+  if (limit() && total && n >= total && autoFor !== room.state.i) { // أجاب الجميع: أظهر الجواب بعد لحظة
+    const i = autoFor = room.state.i;
+    setTimeout(() => { if (room.state.phase === 'question' && room.state.i === i) act.reveal(); }, 1500);
+  }
   return qHead() + `<div class="opts">${o.a.map((t, k) => `<div class="opt"><b>${L[k]}</b><span>${t}</span></div>`).join('')}</div>
   <p class="big">أجاب ${ar(n)} من ${ar(total)}</p>
-  <button class="goldb" data-act="reveal">إظهار الإجابة</button>
+  <button class="goldb" data-act="reveal">إظهار الإجابة${limit() ? ' الآن' : ''}</button>
+  ${limit() ? '<p class="muted" style="text-align:center">يظهر الجواب تلقائياً عند انتهاء الوقت أو بعد إجابة الجميع.</p>' : ''}
   <p style="text-align:center"><button class="linkbtn" data-act="end">إنهاء المسابقة الآن</button></p>`;
 }
 function hostReveal() {
@@ -223,9 +271,9 @@ function playerWait() {
 }
 function playerQuestion() {
   const { o, ans } = thisQ(), mine = ans[DB.uid];
-  const done = mine !== undefined && mine !== null;
-  return qHead() + `<div class="opts">${o.a.map((t, k) => `<button class="opt${done && mine === k ? ' sel' : ''}" data-act="ans" data-k="${k}" ${done ? 'disabled' : ''}><b>${L[k]}</b><span>${t}</span></button>`).join('')}</div>
-  ${done ? '<p class="big" style="color:var(--gold)">وصلت إجابتك، انتظر إظهار الجواب</p>' : '<p class="muted" style="text-align:center">اختر إجابة واحدة، ولا يمكن تغييرها بعد الإرسال.</p>'}`;
+  const done = mine !== undefined && mine !== null, late = !done && timeUp();
+  return qHead() + `<div class="opts">${o.a.map((t, k) => `<button class="opt${done && mine === k ? ' sel' : ''}" data-act="ans" data-k="${k}" ${done || late ? 'disabled' : ''}><b>${L[k]}</b><span>${t}</span></button>`).join('')}</div>
+  ${done ? '<p class="big" style="color:var(--gold)">وصلت إجابتك، انتظر إظهار الجواب</p>' : late ? '<p class="big" style="color:var(--bad)">انتهى الوقت</p>' : '<p class="muted" style="text-align:center">اختر إجابة واحدة، ولا يمكن تغييرها بعد الإرسال.</p>'}`;
 }
 function playerReveal() {
   const { q, o, ans } = thisQ(), mine = ans[DB.uid];
@@ -255,6 +303,7 @@ function render() {
   }
   app.innerHTML = h;
   if (focus && $(focus) && /^(code|pname|title|g\d+)$/.test(focus)) { const el = $(focus); el.focus(); const v = el.value; el.setSelectionRange?.(v.length, v.length); }
+  if ($('timer')) tick();
   const qr = $('qr');
   if (qr && window.QRCode) new window.QRCode(qr, { text: joinURL(ses.code), width: 200, height: 200, colorDark: '#0f5f62', colorLight: '#ffffff' });
 }
@@ -281,21 +330,21 @@ const act = {
       let code;
       for (let t = 0; t < 8; t++) { const c = String(1000 + Math.floor(Math.random() * 9000)); if (!(await DB.get('rooms/' + c + '/meta'))) { code = c; break; } }
       if (!code) throw new Error('no code');
-      await DB.set('rooms/' + code + '/meta', { host: DB.uid, groups: G, order: idx, title: (draft.title || '').trim(), created: Date.now() });
+      await DB.set('rooms/' + code + '/meta', { host: DB.uid, groups: G, order: idx, title: (draft.title || '').trim(), timer: +draft.timer || 0, created: Date.now() });
       await DB.set('rooms/' + code + '/state', { phase: 'lobby', i: 0, qkey: '0' });
       setSes({ role: 'host', code }); watch(code);
     } catch (e) { el.disabled = false; fail(e); }
   },
   copy() { navigator.clipboard?.writeText(joinURL(ses.code)).then(() => toast('نُسخ الرابط'), () => toast('انسخ الرابط الظاهر تحت الرمز')); },
-  start() { DB.set(R('state'), { phase: 'question', i: 0, qkey: '0' }).catch(fail); },
-  reveal() { DB.set(R('state'), { ...room.state, phase: 'reveal' }).catch(fail); },
+  start() { DB.set(R('state'), { phase: 'question', i: 0, qkey: '0', t0: DB.ts() }).catch(fail); },
+  reveal() { if (room.state.phase === 'question') DB.set(R('state'), { ...room.state, phase: 'reveal' }).catch(fail); },
   next() {
     const i = room.state.i + 1;
-    DB.set(R('state'), i < order().length ? { phase: 'question', i, qkey: String(i) } : { ...room.state, phase: 'end' }).catch(fail);
+    DB.set(R('state'), i < order().length ? { phase: 'question', i, qkey: String(i), t0: DB.ts() } : { ...room.state, phase: 'end' }).catch(fail);
   },
   end() { if (confirmTwice('end')) DB.set(R('state'), { ...room.state, phase: 'end' }).catch(fail); },
   close() { if (confirmTwice('close')) { DB.set(R('state'), { ...room.state, phase: 'end' }).catch(fail); act.leave(); } },
-  again() { draft.groups = groups().slice(); act.leave(); setSes({ role: 'setup' }); render(); },
+  again() { draft.groups = groups().slice(); draft.timer = limit(); act.leave(); setSes({ role: 'setup' }); render(); },
   pickG(el) { join.g = +el.dataset.k; render(); },
   join(el) {
     const name = ($('pname').value || '').trim().slice(0, 30);
@@ -305,7 +354,7 @@ const act = {
   },
   ans(el) {
     const st = room.state, k = +el.dataset.k;
-    if (st.phase !== 'question') return;
+    if (st.phase !== 'question' || timeUp()) return;
     document.querySelectorAll('[data-act=ans]').forEach(b => (b.disabled = true));
     el.classList.add('sel');
     DB.set(R('answers/' + st.i + '/' + DB.uid), k).catch(e => { fail(e); render(); });
@@ -319,6 +368,7 @@ function confirmTwice(k) {
 }
 
 document.addEventListener('click', e => {
+  try { beepCtx = beepCtx || new (window.AudioContext || window.webkitAudioContext)(); if (beepCtx.state === 'suspended') beepCtx.resume(); } catch (x) { }
   const el = e.target.closest('[data-act]');
   if (!el || el.disabled || !act[el.dataset.act]) return;
   act[el.dataset.act](el);
@@ -335,6 +385,7 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   if (e.target.id === 'count') draft.count = +e.target.value;
   if (e.target.id === 'shuffle') draft.shuffle = e.target.checked;
+  if (e.target.id === 'timerSel') draft.timer = +e.target.value;
 });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Enter') return;
