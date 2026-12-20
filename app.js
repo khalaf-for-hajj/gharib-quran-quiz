@@ -180,7 +180,7 @@ function setup() {
   return `<h2>إعداد المسابقة</h2>
   <div class="card stack">
     <label class="ui" for="title">اسم المسابقة (اختياري)</label>
-    <input id="title" maxlength="40" placeholder="مثلاً: مسابقة عائلة الخلف" value="${esc(draft.title || '')}">
+    <input id="title" maxlength="40" placeholder="مثلاً: مسابقة حملة الخلف" value="${esc(draft.title || '')}">
   </div>
   <div class="card stack">
     <h3 class="ui" style="margin:0">المجموعات</h3>
