@@ -85,24 +85,28 @@ function members(k) { const P = players(); return Object.keys(P).filter(u => P[u
 const groups = () => room.meta.groups || [];
 const players = () => room.players || {};
 function counted(pos) { const st = room.state; return pos < st.i || (pos === st.i && st.phase !== 'question'); }
-function scores() {
-  const s = groups().map(() => 0), P = players(), A = room.answers || {};
-  for (const pos in A) {
-    if (!counted(+pos)) continue;
-    const cp = O[order()[pos]].p;
-    for (const u in A[pos]) if (A[pos][u] === cp && P[u]) s[P[u].g]++;
-  }
-  return s;
+// نقاط سؤال واحد: كل إجابة صحيحة نقطة، والمجموعة الناقصة تُحسب على أساس ٤
+// (صحيح × ٤ ÷ عدد أفرادها)، فمجموعة من ٣ أجاب كلهم صح تأخذ ٤ مثل المجموعة الكاملة
+function points(pos) {
+  const G = groups(), P = players(), ans = (room.answers || {})[pos] || {}, cp = O[order()[pos]].p;
+  const right = G.map(() => 0);
+  for (const u in ans) if (ans[u] === cp && P[u]) right[P[u].g]++;
+  return right.map((c, k) => { const n = members(k); return n ? c * cap() / n : 0; });
 }
+function scores() {
+  const s = groups().map(() => 0), A = room.answers || {};
+  for (const pos in A) {
+    if (!counted(+pos) || !A[pos]) continue;
+    points(+pos).forEach((v, k) => (s[k] += v));
+  }
+  return s.map(v => Math.round(v * 10) / 10);
+}
+const fmt = v => ar(Math.round(v * 10) / 10).replace('.', '٫');
 function thisQ() {
   const st = room.state, qi = order()[st.i], ans = (room.answers || {})[st.i] || {};
   return { st, qi, q: Q[qi], o: O[qi], ans };
 }
-function gain() { // نقاط السؤال الحالي لكل مجموعة
-  const { o, ans } = thisQ(), P = players(), s = groups().map(() => 0);
-  for (const u in ans) if (ans[u] === o.p && P[u]) s[P[u].g]++;
-  return s;
-}
+function gain() { return points(room.state.i); } // نقاط السؤال الحالي لكل مجموعة
 
 /* ---------- المؤقت ---------- */
 const TIMES = [0, 15, 20, 30, 45, 60];
@@ -159,8 +163,8 @@ function board(myG, withGain) {
   const rows = G.map((name, k) => ({ name, k, v: s[k] })).sort((a, b) => b.v - a.v);
   return `<div class="sb">${rows.map((r, idx) => `<div class="r${r.k === myG ? ' me' : ''}">
     <span class="n">${ar(idx + 1)}</span>
-    <div><div class="nm">${esc(r.name)}${r.k === myG ? ' (مجموعتك)' : ''} ${g && g[r.k] ? `<span class="plus">+${ar(g[r.k])}</span>` : ''}</div><div class="bar"><i style="width:${r.v / max * 100}%"></i></div></div>
-    <span class="s">${ar(r.v)}</span></div>`).join('')}</div>`;
+    <div><div class="nm">${esc(r.name)}${r.k === myG ? ' (مجموعتك)' : ''} ${g && g[r.k] ? `<span class="plus">+${fmt(g[r.k])}</span>` : ''}</div><div class="bar"><i style="width:${r.v / max * 100}%"></i></div></div>
+    <span class="s">${fmt(r.v)}</span></div>`).join('')}</div>`;
 }
 const joinURL = code => location.origin + location.pathname.replace(/[^/]*$/, '') + '?r=' + code;
 
@@ -213,6 +217,7 @@ function hostLobby() {
   </div>
   <h2>اللاعبون (${ar(total)})</h2>
   <div class="groups" style="margin-bottom:16px">${G.map((g, k) => `<div class="gcol"><h3><span>${esc(g)}</span><span>${ar(by[k].length)} من ${ar(cap())}</span></h3>${by[k].length ? `<ul>${by[k].map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : '<p class="muted" style="margin:0">لا أحد بعد</p>'}</div>`).join('')}</div>
+  ${G.some((g, k) => members(k) && members(k) < cap()) ? `<p class="muted" style="text-align:center">مجموعة ناقصة؟ لا بأس: تُحسب نقاطها على أساس ${ar(cap())}، فإذا أجاب كل أفرادها صحاً تأخذ ${ar(cap())} نقاط مثل المجموعة الكاملة.</p>` : ''}
   <button class="main" data-act="start" ${total ? '' : 'disabled'}>ابدأ المسابقة</button>
   ${total ? '' : '<p class="muted" style="text-align:center">يظهر زر البدء بعد دخول أول لاعب.</p>'}
   <p style="text-align:center"><button class="linkbtn" data-act="close">إلغاء الغرفة</button></p>`;
@@ -283,7 +288,7 @@ function playerQuestion() {
 function playerReveal() {
   const { q, o, ans } = thisQ(), mine = ans[DB.uid];
   const has = mine !== undefined && mine !== null;
-  const ban = !has ? '<div class="banner none">لم تُجب على هذا السؤال</div>' : mine === o.p ? '<div class="banner ok">إجابة صحيحة، نقطة لمجموعتك</div>' : '<div class="banner bad">إجابة غير صحيحة</div>';
+  const ban = !has ? '<div class="banner none">لم تُجب على هذا السؤال</div>' : mine === o.p ? '<div class="banner ok">إجابة صحيحة، أحسنت</div>' : '<div class="banner bad">إجابة غير صحيحة</div>';
   return ban + qHead() + `<div class="opts">${o.a.map((t, k) => `<div class="opt${k === o.p ? ' ok' : has && k === mine ? ' bad' : ''}"><b>${L[k]}</b><span>${t}</span></div>`).join('')}</div>
   ${explain(q, o)}<h2>النتيجة</h2>${board(me().g, true)}
   <p class="muted" style="text-align:center">انتظر السؤال التالي من المقدّم</p>`;
