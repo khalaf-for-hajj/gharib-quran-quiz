@@ -79,6 +79,9 @@ function watch(code) {
 
 /* ---------- حسابات ---------- */
 const order = () => room.meta.order;
+const MAX = 4; // الحد الأقصى لأفراد كل مجموعة
+const cap = () => +(room && room.meta && room.meta.max) || MAX;
+function members(k) { const P = players(); return Object.keys(P).filter(u => P[u].g === k).length; }
 const groups = () => room.meta.groups || [];
 const players = () => room.players || {};
 function counted(pos) { const st = room.state; return pos < st.i || (pos === st.i && st.phase !== 'question'); }
@@ -209,7 +212,7 @@ function hostLobby() {
     <div class="row"><button class="alt" data-act="copy">نسخ الرابط</button><a class="alt" style="display:grid;place-items:center;border-radius:12px;min-height:48px;text-decoration:none;color:inherit;font-family:'Noto Kufi Arabic',sans-serif" href="https://wa.me/?text=${encodeURIComponent('شاركونا مسابقة غريب القرآن 🌙\nرمز الغرفة: ' + code + '\n' + url)}" target="_blank" rel="noopener">إرسال في واتساب</a></div>
   </div>
   <h2>اللاعبون (${ar(total)})</h2>
-  <div class="groups" style="margin-bottom:16px">${G.map((g, k) => `<div class="gcol"><h3><span>${esc(g)}</span><span>${ar(by[k].length)}</span></h3>${by[k].length ? `<ul>${by[k].map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : '<p class="muted" style="margin:0">لا أحد بعد</p>'}</div>`).join('')}</div>
+  <div class="groups" style="margin-bottom:16px">${G.map((g, k) => `<div class="gcol"><h3><span>${esc(g)}</span><span>${ar(by[k].length)} من ${ar(cap())}</span></h3>${by[k].length ? `<ul>${by[k].map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : '<p class="muted" style="margin:0">لا أحد بعد</p>'}</div>`).join('')}</div>
   <button class="main" data-act="start" ${total ? '' : 'disabled'}>ابدأ المسابقة</button>
   ${total ? '' : '<p class="muted" style="text-align:center">يظهر زر البدء بعد دخول أول لاعب.</p>'}
   <p style="text-align:center"><button class="linkbtn" data-act="close">إلغاء الغرفة</button></p>`;
@@ -255,9 +258,11 @@ function playerJoin() {
     <input id="pname" maxlength="30" autocomplete="name" placeholder="اكتب اسمك" value="${esc(join.name)}">
   </div>
   <div class="card stack"><h3 class="ui" style="margin:0">اختر مجموعتك</h3>
-    <div class="groups">${G.map((g, k) => `<button class="gbtn${join.g === k ? ' on' : ''}" data-act="pickG" data-k="${k}">${esc(g)}</button>`).join('')}</div>
+    <p class="muted" style="margin:0">في كل مجموعة ${ar(cap())} أفراد بحدٍّ أقصى.</p>
+    <div class="groups">${G.map((g, k) => { const n = members(k), full = n >= cap(); return `<button class="gbtn${join.g === k ? ' on' : ''}" data-act="pickG" data-k="${k}" ${full ? 'disabled' : ''}>${esc(g)}<br><small class="muted">${full ? 'مكتملة' : ar(n) + ' من ' + ar(cap())}</small></button>`; }).join('')}</div>
   </div>
-  <button class="main" data-act="join" ${join.g === null ? 'disabled' : ''}>دخول المسابقة</button>
+  ${G.every((g, k) => members(k) >= cap()) ? '<p class="big" style="color:var(--bad)">كل المجموعات مكتملة، لا يمكن الدخول إلى هذه الغرفة</p>' : ''}
+  <button class="main" data-act="join" ${join.g === null || members(join.g) >= cap() ? 'disabled' : ''}>دخول المسابقة</button>
   <p style="text-align:center"><button class="linkbtn" data-act="leave">رجوع</button></p>`;
 }
 function me() { return players()[DB.uid]; }
@@ -330,7 +335,7 @@ const act = {
       let code;
       for (let t = 0; t < 8; t++) { const c = String(1000 + Math.floor(Math.random() * 9000)); if (!(await DB.get('rooms/' + c + '/meta'))) { code = c; break; } }
       if (!code) throw new Error('no code');
-      await DB.set('rooms/' + code + '/meta', { host: DB.uid, groups: G, order: idx, title: (draft.title || '').trim(), timer: +draft.timer || 0, created: Date.now() });
+      await DB.set('rooms/' + code + '/meta', { host: DB.uid, groups: G, order: idx, title: (draft.title || '').trim(), timer: +draft.timer || 0, max: MAX, created: Date.now() });
       await DB.set('rooms/' + code + '/state', { phase: 'lobby', i: 0, qkey: '0' });
       setSes({ role: 'host', code }); watch(code);
     } catch (e) { el.disabled = false; fail(e); }
@@ -349,6 +354,7 @@ const act = {
   join(el) {
     const name = ($('pname').value || '').trim().slice(0, 30);
     if (!name) { toast('اكتب اسمك أولاً'); $('pname').focus(); return; }
+    if (members(join.g) >= cap()) { toast('اكتملت هذه المجموعة، اختر مجموعة أخرى'); join.g = null; render(); return; }
     el.disabled = true;
     DB.set(R('players/' + DB.uid), { name, g: join.g, t: Date.now() }).catch(e => { el.disabled = false; fail(e); });
   },
