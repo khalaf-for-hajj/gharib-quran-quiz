@@ -84,7 +84,8 @@ const cap = () => +(room && room.meta && room.meta.max) || MAX;
 function members(k) { const P = players(); return Object.keys(P).filter(u => P[u].g === k).length; }
 const groups = () => room.meta.groups || [];
 const players = () => room.players || {};
-function counted(pos) { const st = room.state; return pos < st.i || (pos === st.i && st.phase !== 'question'); }
+// سؤال لم يظهر جوابه (أُنهيت المسابقة أثناءه) لا يُحسب
+function counted(pos) { const st = room.state; return pos < st.i || (pos === st.i && st.phase !== 'question' && !st.skip); }
 // نقاط سؤال واحد: كل إجابة صحيحة نقطة، والمجموعة الناقصة تُحسب على أساس ٤
 // (صحيح × ٤ ÷ عدد أفرادها)، فمجموعة من ٣ أجاب كلهم صح تأخذ ٤ مثل المجموعة الكاملة
 function points(pos) {
@@ -93,14 +94,29 @@ function points(pos) {
   for (const u in ans) if (ans[u] === cp && P[u]) right[P[u].g]++;
   return right.map((c, k) => { const n = members(k); return n ? c * cap() / n : 0; });
 }
-function scores() {
+// مجموع النقاط لكل مجموعة عن الأسئلة التي قبل upto (أو كل ما ظهر جوابه)
+function scores(upto) {
   const s = groups().map(() => 0), A = room.answers || {};
   for (const pos in A) {
-    if (!counted(+pos) || !A[pos]) continue;
+    if (!A[pos] || (upto === undefined ? !counted(+pos) : +pos >= upto)) continue;
     points(+pos).forEach((v, k) => (s[k] += v));
   }
   return s.map(v => Math.round(v * 10) / 10);
 }
+const rankOf = (arr, k) => 1 + arr.filter(v => v > arr[k]).length;
+// نتيجة لاعب في سؤال: صح / خطأ / لم يُجب
+function res(pos, u) {
+  const a = ((room.answers || {})[pos] || {})[u];
+  if (a === undefined || a === null) return 'none';
+  return a === O[order()[pos]].p ? 'ok' : 'bad';
+}
+const RES = { ok: 'صح', bad: 'خطأ', none: 'لم يُجب' };
+// أفراد مجموعة بترتيب دخولهم
+function team(k) { const P = players(); return Object.keys(P).filter(u => P[u].g === k).sort((a, b) => (P[a].t || 0) - (P[b].t || 0)).map(u => ({ u, name: P[u].name })); }
+// عدد الأسئلة التي ظهر جوابها
+function shown() { let n = 0; for (let i = 0; i < order().length; i++) if (counted(i)) n++; return n; }
+// إحصائية لاعب على كل الأسئلة التي ظهر جوابها
+function stat(u) { const t = { ok: 0, bad: 0, none: 0 }; for (let i = 0, n = shown(); i < n; i++) t[res(i, u)]++; return t; }
 const fmt = v => ar(Math.round(v * 10) / 10).replace('.', '٫');
 function thisQ() {
   const st = room.state, qi = order()[st.i], ans = (room.answers || {})[st.i] || {};
@@ -157,14 +173,56 @@ function explain(q, o) {
   if (q.ab) h += `<p class="ab"><span>من روايات أهل البيت (ع)</span>${q.ab}</p>`;
   return h + '</div>';
 }
-function board(myG, withGain) {
+function board(myG, withGain, host) {
   const s = scores(), G = groups(), g = withGain ? gain() : null;
+  const i = room.state.i, before = withGain ? scores(i) : null;
   const max = Math.max(1, ...s);
   const rows = G.map((name, k) => ({ name, k, v: s[k] })).sort((a, b) => b.v - a.v);
-  return `<div class="sb">${rows.map((r, idx) => `<div class="r${r.k === myG ? ' me' : ''}">
-    <span class="n">${ar(idx + 1)}</span>
-    <div><div class="nm">${esc(r.name)}${r.k === myG ? ' (مجموعتك)' : ''} ${g && g[r.k] ? `<span class="plus">+${fmt(g[r.k])}</span>` : ''}</div><div class="bar"><i style="width:${r.v / max * 100}%"></i></div></div>
-    <span class="s">${fmt(r.v)}</span></div>`).join('')}</div>`;
+  return `<div class="sb">${rows.map(r => {
+    const rk = rankOf(s, r.k);
+    let mv = '';
+    if (before && i > 0) { const d = rankOf(before, r.k) - rk; if (d > 0) mv = `<span class="up">↑${ar(d)}</span>`; else if (d < 0) mv = `<span class="down">↓${ar(-d)}</span>`; }
+    let sub = '';
+    if (host && withGain) { const t = team(r.k), ok = t.filter(m => res(i, m.u) === 'ok').length; sub = `<div class="sub">صح ${ar(ok)} من ${ar(t.length)}</div>`; }
+    return `<div class="r${r.k === myG ? ' me' : ''}">
+    <span class="n">${ar(rk)}</span>
+    <div><div class="nm">${esc(r.name)}${r.k === myG ? ' (مجموعتك)' : ''} ${g && g[r.k] ? `<span class="plus">+${fmt(g[r.k])}</span>` : ''} ${mv}</div><div class="bar"><i style="width:${r.v / max * 100}%"></i></div>${sub}</div>
+    <span class="s">${fmt(r.v)}</span></div>`;
+  }).join('')}</div>`;
+}
+// سطر حماسي للمقدّم: من في الصدارة وبكم
+function lead() {
+  const s = scores(), G = groups();
+  if (G.length < 2) return '';
+  const idx = G.map((_, k) => k).sort((a, b) => s[b] - s[a]);
+  const a = idx[0], b = idx[1], gap = Math.round((s[a] - s[b]) * 10) / 10;
+  const top = idx.filter(k => s[k] === s[a]);
+  if (s[a] === 0) return '';
+  if (top.length > 1) return `<p class="lead">تعادل في الصدارة: ${top.map(k => esc(G[k])).join(' و')}</p>`;
+  return `<p class="lead">المتصدّر: <b>${esc(G[a])}</b> بفارق ${fmt(gap)} ${gap === 1 ? 'نقطة' : 'نقاط'} عن ${esc(G[b])}</p>`;
+}
+// أفراد مجموعة ونتيجة كل واحد في السؤال الحالي
+function teamNow(k, mine) {
+  const i = room.state.i, t = team(k);
+  return `<div class="mem">${t.map(m => { const r = res(i, m.u); return `<div class="mr"><span>${esc(m.name)}${m.u === mine ? ' (أنت)' : ''}</span><span class="chip ${r}">${RES[r]}</span></div>`; }).join('')}</div>`;
+}
+// جدول أفراد مجموعة بمجموع إجاباتهم حتى الآن
+function teamTotals(k, mine) {
+  const t = team(k).map(m => ({ ...m, st: stat(m.u) })).sort((a, b) => b.st.ok - a.st.ok);
+  return `<div class="scroll"><table class="tt"><thead><tr><th>الاسم</th><th>صح</th><th>خطأ</th><th>لم يُجب</th></tr></thead><tbody>${t.map(m => `<tr${m.u === mine ? ' class="me"' : ''}><td>${esc(m.name)}${m.u === mine ? ' (أنت)' : ''}</td><td class="c ok">${ar(m.st.ok)}</td><td class="c bad">${ar(m.st.bad)}</td><td class="c">${ar(m.st.none)}</td></tr>`).join('')}</tbody></table></div>`;
+}
+// التقرير الكامل نصاً، للنسخ إلى واتساب
+function reportText() {
+  const s = scores(), G = groups(), n = shown();
+  const idx = G.map((_, k) => k).sort((a, b) => s[b] - s[a]);
+  let t = 'تقرير مسابقة غريب القرآن' + (room.meta.title ? ' – ' + room.meta.title : '') + '\nعدد الأسئلة: ' + ar(n) + '\n\nترتيب المجموعات:\n';
+  idx.forEach(k => { t += ar(rankOf(s, k)) + '. ' + G[k] + ': ' + fmt(s[k]) + '\n'; });
+  idx.forEach(k => {
+    t += '\n' + G[k] + ' (' + fmt(s[k]) + '):\n';
+    team(k).map(m => ({ ...m, st: stat(m.u) })).sort((a, b) => b.st.ok - a.st.ok)
+      .forEach(m => { t += '- ' + m.name + ': صح ' + ar(m.st.ok) + '، خطأ ' + ar(m.st.bad) + '، لم يُجب ' + ar(m.st.none) + '\n'; });
+  });
+  return t;
 }
 const joinURL = code => location.origin + location.pathname.replace(/[^/]*$/, '') + '?r=' + code;
 
@@ -242,7 +300,7 @@ function hostReveal() {
   const last = st.i >= order().length - 1;
   return qHead() + `<div class="opts">${o.a.map((t, k) => `<div class="opt${k === o.p ? ' ok' : ''}"><i class="fill" style="width:${cnt[k] / tot * 100}%"></i><b>${L[k]}</b><span>${t}</span><em>${ar(cnt[k])}</em></div>`).join('')}</div>
   ${explain(q, o)}
-  <h2>النتيجة</h2>${board(null, true)}
+  <h2>النتيجة</h2>${lead()}${board(null, true, true)}
   <div style="margin-top:16px"><button class="main" data-act="next">${last ? 'عرض النتيجة النهائية' : 'السؤال التالي'}</button></div>`;
 }
 function final(myG) {
@@ -253,7 +311,18 @@ function final(myG) {
     ${board(myG, false)}`;
 }
 function hostEnd() {
-  return final(null) + `<div style="margin-top:16px" class="stack"><button class="main" data-act="again">مسابقة جديدة</button></div>`;
+  const s = scores(), G = groups(), n = shown();
+  const idx = G.map((_, k) => k).sort((a, b) => s[b] - s[a]);
+  const perQ = Array.from({ length: n }, (_, i) => ({ i, w: Q[order()[i]].w, p: points(i) }));
+  return final(null) + `<h2 style="margin-top:22px">التقرير الكامل</h2>
+  <p class="muted">${ar(n)} سؤالاً. مجموع إجابات كل فرد في كل مجموعة:</p>
+  ${idx.map(k => `<div class="card"><h3 class="ui" style="margin:0 0 8px;display:flex;justify-content:space-between;gap:8px"><span>${ar(rankOf(s, k))}. ${esc(G[k])}</span><span>${fmt(s[k])}</span></h3>${teamTotals(k, null)}</div>`).join('')}
+  <details class="card"><summary class="ui">نقاط كل سؤال</summary>
+    <div class="scroll"><table class="tt"><thead><tr><th>السؤال</th>${idx.map(k => `<th>${esc(G[k])}</th>`).join('')}</tr></thead><tbody>${perQ.map(r => `<tr><td>${ar(r.i + 1)}. ${r.w}</td>${idx.map(k => `<td class="c">${fmt(r.p[k])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+  </details>
+  <div class="stack" style="margin-top:16px"><button class="alt" data-act="copyRep">نسخ التقرير (للصقه في واتساب)</button>
+  <textarea id="repText" readonly hidden rows="10" style="width:100%;font:15px/1.6 'Noto Naskh Arabic',serif;border-radius:12px;border:2px solid var(--line);padding:10px;background:var(--bg);color:var(--ink)"></textarea>
+  <button class="main" data-act="again">مسابقة جديدة</button></div>`;
 }
 function playerJoin() {
   const G = groups();
@@ -290,7 +359,9 @@ function playerReveal() {
   const has = mine !== undefined && mine !== null;
   const ban = !has ? '<div class="banner none">لم تُجب على هذا السؤال</div>' : mine === o.p ? '<div class="banner ok">إجابة صحيحة، أحسنت</div>' : '<div class="banner bad">إجابة غير صحيحة</div>';
   return ban + qHead() + `<div class="opts">${o.a.map((t, k) => `<div class="opt${k === o.p ? ' ok' : has && k === mine ? ' bad' : ''}"><b>${L[k]}</b><span>${t}</span></div>`).join('')}</div>
-  ${explain(q, o)}<h2>النتيجة</h2>${board(me().g, true)}
+  ${explain(q, o)}
+  <h2>مجموعتك في هذا السؤال</h2>${teamNow(me().g, DB.uid)}
+  <h2>النتيجة</h2>${board(me().g, true)}
   <p class="muted" style="text-align:center">انتظر السؤال التالي من المقدّم</p>`;
 }
 
@@ -309,7 +380,7 @@ function render() {
     h = ph === 'lobby' ? hostLobby() : ph === 'question' ? hostQuestion() : ph === 'reveal' ? hostReveal() : hostEnd();
   } else {
     const ph = room.state ? room.state.phase : 'lobby';
-    h = !me() ? (ph === 'end' ? final(null) : playerJoin()) : ph === 'lobby' ? playerWait() : ph === 'question' ? playerQuestion() : ph === 'reveal' ? playerReveal() : final(me().g) + '<p style="text-align:center"><button class="linkbtn" data-act="leave">خروج</button></p>';
+    h = !me() ? (ph === 'end' ? final(null) : playerJoin()) : ph === 'lobby' ? playerWait() : ph === 'question' ? playerQuestion() : ph === 'reveal' ? playerReveal() : final(me().g) + `<h2 style="margin-top:22px">مجموعتك: نتيجة كل فرد</h2><p class="muted">من ${ar(shown())} سؤالاً</p>${teamTotals(me().g, DB.uid)}` + '<p style="text-align:center"><button class="linkbtn" data-act="leave">خروج</button></p>';
   }
   app.innerHTML = h;
   if (focus && $(focus) && /^(code|pname|title|g\d+)$/.test(focus)) { const el = $(focus); el.focus(); const v = el.value; el.setSelectionRange?.(v.length, v.length); }
@@ -345,6 +416,12 @@ const act = {
       setSes({ role: 'host', code }); watch(code);
     } catch (e) { el.disabled = false; fail(e); }
   },
+  copyRep() {
+    const t = reportText(), box = $('repText');
+    box.value = t;
+    navigator.clipboard?.writeText(t).then(() => toast('نُسخ التقرير، الصقه في واتساب'), () => { box.hidden = false; box.select(); toast('انسخ التقرير من المربع'); });
+    if (!navigator.clipboard) { box.hidden = false; box.select(); }
+  },
   copy() { navigator.clipboard?.writeText(joinURL(ses.code)).then(() => toast('نُسخ الرابط'), () => toast('انسخ الرابط الظاهر تحت الرمز')); },
   start() { DB.set(R('state'), { phase: 'question', i: 0, qkey: '0', t0: DB.ts() }).catch(fail); },
   reveal() { if (room.state.phase === 'question') DB.set(R('state'), { ...room.state, phase: 'reveal' }).catch(fail); },
@@ -352,7 +429,7 @@ const act = {
     const i = room.state.i + 1;
     DB.set(R('state'), i < order().length ? { phase: 'question', i, qkey: String(i), t0: DB.ts() } : { ...room.state, phase: 'end' }).catch(fail);
   },
-  end() { if (confirmTwice('end')) DB.set(R('state'), { ...room.state, phase: 'end' }).catch(fail); },
+  end() { if (confirmTwice('end')) DB.set(R('state'), { ...room.state, phase: 'end', skip: room.state.phase === 'question' }).catch(fail); },
   close() { if (confirmTwice('close')) { DB.set(R('state'), { ...room.state, phase: 'end' }).catch(fail); act.leave(); } },
   again() { draft.groups = groups().slice(); draft.timer = limit(); act.leave(); setSes({ role: 'setup' }); render(); },
   pickG(el) { join.g = +el.dataset.k; render(); },
