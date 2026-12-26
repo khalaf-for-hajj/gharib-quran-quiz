@@ -20,6 +20,8 @@ async function makeDB() {
     const app = A.initializeApp(firebaseConfig);
     const cred = await U.signInAnonymously(U.getAuth(app));
     const db = D.getDatabase(app);
+    // لا نفتح اتصالاً بقاعدة البيانات إلا عند الحاجة، لأن الخطة المجانية تسمح بـ١٠٠ اتصال فقط في الوقت نفسه
+    D.goOffline(db);
     let off = 0; // فرق ساعة الجهاز عن ساعة الخادم، حتى يتطابق المؤقت عند الجميع
     D.onValue(D.ref(db, '.info/serverTimeOffset'), s => (off = s.val() || 0));
     return {
@@ -31,7 +33,9 @@ async function makeDB() {
       update: (p, v) => D.update(D.ref(db, p), v),
       on: (p, cb) => D.onValue(D.ref(db, p), s => cb(s.val())),
       onConn: cb => D.onValue(D.ref(db, '.info/connected'), s => cb(!!s.val())),
-      reconnect: () => { D.goOffline(db); D.goOnline(db); }
+      reconnect: () => { D.goOffline(db); D.goOnline(db); },
+      online: () => D.goOnline(db),
+      offline: () => D.goOffline(db)
     };
   }
   const K = 'khalaf-demo-db';
@@ -57,7 +61,9 @@ async function makeDB() {
     update: async (p, v) => { const t = read(); for (const k in v) put(t, p + '/' + k, v[k]); save(t); },
     on: (p, cb) => { const s = { p, cb }; subs.add(s); setTimeout(() => cb(at(read(), p) ?? null), 0); return () => subs.delete(s); },
     onConn: cb => cb(true),
-    reconnect: () => fire()
+    reconnect: () => fire(),
+    online: () => { },
+    offline: () => { }
   };
 }
 
@@ -75,7 +81,11 @@ function setSes(s) { ses = s; try { store().setItem('khalaf-session', JSON.strin
 function toast(t) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 3500); }
 const fail = e => { console.error(e); toast('تعذّر الحفظ، تأكّد من الاتصال بالإنترنت وحاول مرة أخرى'); };
 
+let want = false; // هل نحتاج الاتصال الآن؟
+function goOn() { if (!want) { want = true; DB.online(); } }
+function goOff() { if (want) { want = false; DB.offline(); } connBar(); }
 function watch(code, keep) { // keep: أبقِ الشاشة الحالية حتى تصل البيانات الجديدة
+  goOn();
   if (unsub) unsub();
   if (!keep) room = undefined;
   unsub = DB.on('rooms/' + code, v => { room = v; lastSync = Date.now(); render(); });
@@ -85,13 +95,14 @@ function watch(code, keep) { // keep: أبقِ الشاشة الحالية حت�
    في الباص والجوال تنقطع الشبكة أو تتبدّل بين الأبراج، وقد يبقى الاتصال «ميتاً» بصمت،
    أو يُقفل الجوال شاشته. هنا: مؤشر للاتصال، وإعادة اتصال عند الرجوع للصفحة،
    وفحص دوري يتأكد أن حالة الغرفة عندنا هي نفسها في الخادم */
-let lastSync = 0, online = true, checking = false;
+let lastSync = 0, online = false, checking = false;
 function connBar() {
   const el = $('conn'); if (!el) return;
-  el.hidden = online || !ses.code;
+  el.hidden = online || !want || !ses.code;
 }
 function resync(force) {
   if (!DB || !ses.code || !(ses.role === 'host' || ses.role === 'player')) return;
+  if (!want && room && room.state && room.state.phase === 'end') return; // المسابقة انتهت، لا داعي للاتصال
   if (force) { DB.reconnect(); watch(ses.code, true); return; }
   if (checking) return;
   checking = true;
@@ -102,7 +113,12 @@ function resync(force) {
     if (st && (!mine || st.phase !== mine.phase || st.i !== mine.i)) watch(ses.code, true); // الحالة عندنا قديمة
   }).catch(() => { clearTimeout(t); checking = false; });
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') resync(true); });
+// إذا بقيت الصفحة في الخلفية أكثر من ٤٥ ثانية نغلق الاتصال لنوفّر مكاناً لغيرنا، ونعيده عند الرجوع
+let hideT = null;
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') { clearTimeout(hideT); resync(true); }
+  else { clearTimeout(hideT); hideT = setTimeout(() => { if (document.visibilityState === 'hidden') goOff(); }, 45000); }
+});
 addEventListener('online', () => resync(true));
 addEventListener('pageshow', e => { if (e.persisted) resync(true); });
 setInterval(() => { if (document.visibilityState === 'visible') resync(false); }, 8000);
@@ -420,6 +436,8 @@ function draw() {
     h = !me() ? (ph === 'end' ? final(null) : playerJoin()) : ph === 'lobby' ? playerWait() : ph === 'question' ? playerQuestion() : ph === 'reveal' ? playerReveal() : final(me().g) + `<h2 style="margin-top:22px">مجموعتك: نتيجة كل فرد</h2><p class="muted">من ${ar(shown())} سؤالاً</p>${teamTotals(me().g, DB.uid)}` + '<p style="text-align:center"><button class="linkbtn" data-act="leave">خروج</button></p>';
   }
   app.innerHTML = h;
+  // انتهت المسابقة: النتائج صارت ثابتة، فنغلق الاتصال بعد لحظة
+  if (room && room.state && room.state.phase === 'end' && want) setTimeout(() => { if (room && room.state && room.state.phase === 'end') goOff(); }, 3000);
   connBar();
   if (focus && $(focus) && /^(code|pname|title|g\d+)$/.test(focus)) { const el = $(focus); el.focus(); const v = el.value; el.setSelectionRange?.(v.length, v.length); }
   if ($('timer')) tick();
@@ -445,6 +463,7 @@ const act = {
     if (draft.shuffle) for (let i = idx.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
     idx = idx.slice(0, +draft.count);
     el.disabled = true;
+    goOn();
     try {
       let code;
       for (let t = 0; t < 8; t++) { const c = String(1000 + Math.floor(Math.random() * 9000)); if (!(await DB.get('rooms/' + c + '/meta'))) { code = c; break; } }
@@ -486,7 +505,7 @@ const act = {
     DB.set(R('answers/' + st.i + '/' + DB.uid), k).catch(e => { fail(e); render(); });
   },
   reload() { location.reload(); },
-  leave() { if (unsub) unsub(); unsub = null; room = undefined; setSes({ role: null }); homeCode = ''; history.replaceState(null, '', location.pathname); render(); }
+  leave() { if (unsub) unsub(); unsub = null; goOff(); room = undefined; setSes({ role: null }); homeCode = ''; history.replaceState(null, '', location.pathname); render(); }
 };
 // تأكيد بالضغط مرتين على الزر نفسه: أول ضغطة تحوّل الزر نفسه إلى «اضغط مرة أخرى للتأكيد»
 let arm = { k: null, t: 0 };
@@ -530,7 +549,8 @@ document.addEventListener('keydown', e => {
   try { DB = await makeDB(); }
   catch (e) { console.error(e); $('app').innerHTML = '<div class="card"><p class="big">تعذّر الاتصال</p><p class="muted" style="text-align:center">تأكّد من الإنترنت ثم أعد تحميل الصفحة.</p></div>'; return; }
   $('demo').hidden = !DB.demo;
-  DB.onConn(c => { const was = online; online = c; connBar(); if (c && !was) resync(true); });
+  let everOn = false;
+  DB.onConn(c => { const was = online; online = c; connBar(); if (c && !was && everOn) resync(true); if (c) everOn = true; });
   if (homeCode && !(ses.role && ses.code === homeCode)) setSes({ role: 'player', code: homeCode.replace(/\D/g, '') });
   if ((ses.role === 'host' || ses.role === 'player') && ses.code) watch(ses.code);
   render();
