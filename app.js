@@ -1,6 +1,6 @@
 // مسابقة غريب القرآن — النسخة الجماعية المباشرة (مقدّم + لاعبون)
 import { firebaseConfig } from './config.js';
-import { Q } from './questions.js';
+import { Q } from './questions.js?v=9';
 
 const L = ['أ', 'ب', 'ج', 'د'];
 const FB = 'https://www.gstatic.com/firebasejs/10.12.2/';
@@ -29,7 +29,9 @@ async function makeDB() {
       get: async p => (await D.get(D.ref(db, p))).val(),
       set: (p, v) => D.set(D.ref(db, p), v),
       update: (p, v) => D.update(D.ref(db, p), v),
-      on: (p, cb) => D.onValue(D.ref(db, p), s => cb(s.val()))
+      on: (p, cb) => D.onValue(D.ref(db, p), s => cb(s.val())),
+      onConn: cb => D.onValue(D.ref(db, '.info/connected'), s => cb(!!s.val())),
+      reconnect: () => { D.goOffline(db); D.goOnline(db); }
     };
   }
   const K = 'khalaf-demo-db';
@@ -53,7 +55,9 @@ async function makeDB() {
     get: async p => at(read(), p) ?? null,
     set: async (p, v) => { const t = read(); put(t, p, v); save(t); },
     update: async (p, v) => { const t = read(); for (const k in v) put(t, p + '/' + k, v[k]); save(t); },
-    on: (p, cb) => { const s = { p, cb }; subs.add(s); setTimeout(() => cb(at(read(), p) ?? null), 0); return () => subs.delete(s); }
+    on: (p, cb) => { const s = { p, cb }; subs.add(s); setTimeout(() => cb(at(read(), p) ?? null), 0); return () => subs.delete(s); },
+    onConn: cb => cb(true),
+    reconnect: () => fire()
   };
 }
 
@@ -71,11 +75,37 @@ function setSes(s) { ses = s; try { store().setItem('khalaf-session', JSON.strin
 function toast(t) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 3500); }
 const fail = e => { console.error(e); toast('تعذّر الحفظ، تأكّد من الاتصال بالإنترنت وحاول مرة أخرى'); };
 
-function watch(code) {
+function watch(code, keep) { // keep: أبقِ الشاشة الحالية حتى تصل البيانات الجديدة
   if (unsub) unsub();
-  room = undefined;
-  unsub = DB.on('rooms/' + code, v => { room = v; render(); });
+  if (!keep) room = undefined;
+  unsub = DB.on('rooms/' + code, v => { room = v; lastSync = Date.now(); render(); });
 }
+
+/* ---------- حماية الاتصال ----------
+   في الباص والجوال تنقطع الشبكة أو تتبدّل بين الأبراج، وقد يبقى الاتصال «ميتاً» بصمت،
+   أو يُقفل الجوال شاشته. هنا: مؤشر للاتصال، وإعادة اتصال عند الرجوع للصفحة،
+   وفحص دوري يتأكد أن حالة الغرفة عندنا هي نفسها في الخادم */
+let lastSync = 0, online = true, checking = false;
+function connBar() {
+  const el = $('conn'); if (!el) return;
+  el.hidden = online || !ses.code;
+}
+function resync(force) {
+  if (!DB || !ses.code || !(ses.role === 'host' || ses.role === 'player')) return;
+  if (force) { DB.reconnect(); watch(ses.code, true); return; }
+  if (checking) return;
+  checking = true;
+  const t = setTimeout(() => { checking = false; DB.reconnect(); watch(ses.code, true); }, 6000); // لم يرد الخادم خلال ٦ ثوانٍ
+  DB.get('rooms/' + ses.code + '/state').then(st => {
+    clearTimeout(t); checking = false;
+    const mine = room && room.state;
+    if (st && (!mine || st.phase !== mine.phase || st.i !== mine.i)) watch(ses.code, true); // الحالة عندنا قديمة
+  }).catch(() => { clearTimeout(t); checking = false; });
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') resync(true); });
+addEventListener('online', () => resync(true));
+addEventListener('pageshow', e => { if (e.persisted) resync(true); });
+setInterval(() => { if (document.visibilityState === 'visible') resync(false); }, 8000);
 
 /* ---------- حسابات ---------- */
 const order = () => room.meta.order;
@@ -367,6 +397,13 @@ function playerReveal() {
 
 /* ---------- الرسم ---------- */
 function render() {
+  try { draw(); }
+  catch (e) {
+    console.error(e);
+    $('app').innerHTML = '<div class="card"><p class="big">حدث خطأ في العرض</p><p class="muted" style="text-align:center">اضغط الزر لإعادة التحميل، وستعود إلى مكانك.</p><button class="main" data-act="reload">إعادة التحميل</button></div>';
+  }
+}
+function draw() {
   const app = $('app');
   const focus = document.activeElement && document.activeElement.id;
   let h;
@@ -383,6 +420,7 @@ function render() {
     h = !me() ? (ph === 'end' ? final(null) : playerJoin()) : ph === 'lobby' ? playerWait() : ph === 'question' ? playerQuestion() : ph === 'reveal' ? playerReveal() : final(me().g) + `<h2 style="margin-top:22px">مجموعتك: نتيجة كل فرد</h2><p class="muted">من ${ar(shown())} سؤالاً</p>${teamTotals(me().g, DB.uid)}` + '<p style="text-align:center"><button class="linkbtn" data-act="leave">خروج</button></p>';
   }
   app.innerHTML = h;
+  connBar();
   if (focus && $(focus) && /^(code|pname|title|g\d+)$/.test(focus)) { const el = $(focus); el.focus(); const v = el.value; el.setSelectionRange?.(v.length, v.length); }
   if ($('timer')) tick();
   const qr = $('qr');
@@ -447,6 +485,7 @@ const act = {
     el.classList.add('sel');
     DB.set(R('answers/' + st.i + '/' + DB.uid), k).catch(e => { fail(e); render(); });
   },
+  reload() { location.reload(); },
   leave() { if (unsub) unsub(); unsub = null; room = undefined; setSes({ role: null }); homeCode = ''; history.replaceState(null, '', location.pathname); render(); }
 };
 // تأكيد بالضغط مرتين على الزر نفسه: أول ضغطة تحوّل الزر نفسه إلى «اضغط مرة أخرى للتأكيد»
@@ -491,6 +530,7 @@ document.addEventListener('keydown', e => {
   try { DB = await makeDB(); }
   catch (e) { console.error(e); $('app').innerHTML = '<div class="card"><p class="big">تعذّر الاتصال</p><p class="muted" style="text-align:center">تأكّد من الإنترنت ثم أعد تحميل الصفحة.</p></div>'; return; }
   $('demo').hidden = !DB.demo;
+  DB.onConn(c => { const was = online; online = c; connBar(); if (c && !was) resync(true); });
   if (homeCode && !(ses.role && ses.code === homeCode)) setSes({ role: 'player', code: homeCode.replace(/\D/g, '') });
   if ((ses.role === 'host' || ses.role === 'player') && ses.code) watch(ses.code);
   render();
