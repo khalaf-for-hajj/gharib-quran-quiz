@@ -278,7 +278,7 @@ function hostLobby() {
   ${G.some((g, k) => members(k) && members(k) < cap()) ? `<p class="muted" style="text-align:center">مجموعة ناقصة؟ لا بأس: تُحسب نقاطها على أساس ${ar(cap())}، فإذا أجاب كل أفرادها صحاً تأخذ ${ar(cap())} نقاط مثل المجموعة الكاملة.</p>` : ''}
   <button class="main" data-act="start" ${total ? '' : 'disabled'}>ابدأ المسابقة</button>
   ${total ? '' : '<p class="muted" style="text-align:center">يظهر زر البدء بعد دخول أول لاعب.</p>'}
-  <p style="text-align:center"><button class="linkbtn" data-act="close">إلغاء الغرفة</button></p>`;
+  <p style="text-align:center">${armBtn('close', 'إلغاء الغرفة')}</p>`;
 }
 function hostQuestion() {
   const { o, ans } = thisQ(), P = players(), total = Object.keys(P).length;
@@ -291,7 +291,7 @@ function hostQuestion() {
   <p class="big">أجاب ${ar(n)} من ${ar(total)}</p>
   <button class="goldb" data-act="reveal">إظهار الإجابة${limit() ? ' الآن' : ''}</button>
   ${limit() ? '<p class="muted" style="text-align:center">يظهر الجواب تلقائياً عند انتهاء الوقت أو بعد إجابة الجميع.</p>' : ''}
-  <p style="text-align:center"><button class="linkbtn" data-act="end">إنهاء المسابقة الآن</button></p>`;
+  <p style="text-align:center">${armBtn('end', 'إنهاء المسابقة الآن')}</p>`;
 }
 function hostReveal() {
   const { st, q, o, ans } = thisQ(), P = players();
@@ -429,8 +429,8 @@ const act = {
     const i = room.state.i + 1;
     DB.set(R('state'), i < order().length ? { phase: 'question', i, qkey: String(i), t0: DB.ts() } : { ...room.state, phase: 'end' }).catch(fail);
   },
-  end() { ask('إنهاء المسابقة الآن وعرض النتيجة النهائية؟', 'نعم، أنهِ المسابقة', () => DB.set(R('state'), { ...room.state, phase: 'end', skip: room.state.phase === 'question' }).catch(fail)); },
-  close() { ask('إلغاء الغرفة؟ سيخرج منها كل اللاعبين.', 'نعم، ألغِ الغرفة', () => { DB.set(R('state'), { ...room.state, phase: 'end' }).catch(fail); act.leave(); }); },
+  end() { if (armed('end')) DB.set(R('state'), { ...room.state, phase: 'end', skip: room.state.phase === 'question' }).catch(fail); },
+  close() { if (armed('close')) { DB.set(R('state'), { ...room.state, phase: 'end' }).catch(fail); act.leave(); } },
   again() { draft.groups = groups().slice(); draft.timer = limit(); act.leave(); setSes({ role: 'setup' }); render(); },
   pickG(el) { join.g = +el.dataset.k; render(); },
   join(el) {
@@ -449,12 +449,16 @@ const act = {
   },
   leave() { if (unsub) unsub(); unsub = null; room = undefined; setSes({ role: null }); homeCode = ''; history.replaceState(null, '', location.pathname); render(); }
 };
-// نافذة تأكيد داخل الصفحة، في منتصف الشاشة بعيداً عن شريط المتصفح
-let askFn = null;
-function ask(text, yes, fn) { askFn = fn; $('mtext').textContent = text; $('myes').textContent = yes; $('modal').hidden = false; $('myes').focus(); }
-$('myes').addEventListener('click', () => { const f = askFn; askFn = null; $('modal').hidden = true; if (f) f(); });
-$('mno').addEventListener('click', () => { askFn = null; $('modal').hidden = true; });
-$('modal').addEventListener('click', e => { if (e.target.id === 'modal') { askFn = null; $('modal').hidden = true; } });
+// تأكيد بالضغط مرتين على الزر نفسه: أول ضغطة تحوّل الزر نفسه إلى «اضغط مرة أخرى للتأكيد»
+let arm = { k: null, t: 0 };
+const isArmed = k => arm.k === k && Date.now() - arm.t < 4000;
+function armBtn(k, label) { return isArmed(k) ? `<button class="linkbtn armed" data-act="${k}">اضغط مرة أخرى للتأكيد</button>` : `<button class="linkbtn" data-act="${k}">${label}</button>`; }
+function armed(k) {
+  if (isArmed(k)) { arm = { k: null, t: 0 }; return true; }
+  arm = { k, t: Date.now() }; render();
+  setTimeout(() => { if (arm.k === k && !isArmed(k)) { arm = { k: null, t: 0 }; render(); } }, 4100);
+  return false;
+}
 
 document.addEventListener('click', e => {
   try { beepCtx = beepCtx || new (window.AudioContext || window.webkitAudioContext)(); if (beepCtx.state === 'suspended') beepCtx.resume(); } catch (x) { }
