@@ -231,7 +231,7 @@ function home() {
   return `<div class="card stack">
     <h2>الانضمام إلى مسابقة</h2>
     <p class="muted">اكتب رمز الغرفة الذي يعرضه المقدّم.</p>
-    <input id="code" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="رمز من ٤ أرقام" value="${esc(homeCode)}" dir="ltr" style="text-align:center;font-size:28px;letter-spacing:.2em">
+    <input id="code" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="رمز من ٤ أرقام" value="${esc(homeCode)}" dir="ltr" class="codein">
     <button class="main" data-act="goJoin">دخول</button>
   </div>
   <div class="card stack">
@@ -429,8 +429,8 @@ const act = {
     const i = room.state.i + 1;
     DB.set(R('state'), i < order().length ? { phase: 'question', i, qkey: String(i), t0: DB.ts() } : { ...room.state, phase: 'end' }).catch(fail);
   },
-  end() { if (confirmTwice('end')) DB.set(R('state'), { ...room.state, phase: 'end', skip: room.state.phase === 'question' }).catch(fail); },
-  close() { if (confirmTwice('close')) { DB.set(R('state'), { ...room.state, phase: 'end' }).catch(fail); act.leave(); } },
+  end() { ask('إنهاء المسابقة الآن وعرض النتيجة النهائية؟', 'نعم، أنهِ المسابقة', () => DB.set(R('state'), { ...room.state, phase: 'end', skip: room.state.phase === 'question' }).catch(fail)); },
+  close() { ask('إلغاء الغرفة؟ سيخرج منها كل اللاعبين.', 'نعم، ألغِ الغرفة', () => { DB.set(R('state'), { ...room.state, phase: 'end' }).catch(fail); act.leave(); }); },
   again() { draft.groups = groups().slice(); draft.timer = limit(); act.leave(); setSes({ role: 'setup' }); render(); },
   pickG(el) { join.g = +el.dataset.k; render(); },
   join(el) {
@@ -449,11 +449,12 @@ const act = {
   },
   leave() { if (unsub) unsub(); unsub = null; room = undefined; setSes({ role: null }); homeCode = ''; history.replaceState(null, '', location.pathname); render(); }
 };
-// تأكيد بنقرتين بدل نافذة confirm
-function confirmTwice(k) {
-  if (confirmTwice.k === k && Date.now() - confirmTwice.t < 4000) { confirmTwice.k = null; return true; }
-  confirmTwice.k = k; confirmTwice.t = Date.now(); toast('اضغط مرة أخرى للتأكيد'); return false;
-}
+// نافذة تأكيد داخل الصفحة، في منتصف الشاشة بعيداً عن شريط المتصفح
+let askFn = null;
+function ask(text, yes, fn) { askFn = fn; $('mtext').textContent = text; $('myes').textContent = yes; $('modal').hidden = false; $('myes').focus(); }
+$('myes').addEventListener('click', () => { const f = askFn; askFn = null; $('modal').hidden = true; if (f) f(); });
+$('mno').addEventListener('click', () => { askFn = null; $('modal').hidden = true; });
+$('modal').addEventListener('click', e => { if (e.target.id === 'modal') { askFn = null; $('modal').hidden = true; } });
 
 document.addEventListener('click', e => {
   try { beepCtx = beepCtx || new (window.AudioContext || window.webkitAudioContext)(); if (beepCtx.state === 'suspended') beepCtx.resume(); } catch (x) { }

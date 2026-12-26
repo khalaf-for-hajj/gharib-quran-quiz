@@ -110,7 +110,7 @@ main{padding-block:18px 8px}
 </main>
 
 <style>
-.all{padding-block:4px 28px}
+.all{padding-block:4px calc(120px + env(safe-area-inset-bottom,0px))}
 .all details{background:var(--card);border-radius:16px;padding:12px 14px}
 .all summary{cursor:pointer;font:700 16px "Noto Kufi Arabic",sans-serif;min-height:32px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:6px;margin-top:12px}
@@ -204,7 +204,7 @@ document.querySelector('.board').addEventListener('click',e=>{const b=e.target.c
 $('prev').addEventListener('click',()=>go(S.i-1));
 $('next').addEventListener('click',()=>go(S.i+1));
 $('grid').addEventListener('click',e=>{const b=e.target.closest('[data-g]');if(b)go(+b.dataset.g)});
-$('reset').addEventListener('click',()=>{$('confirm').hidden=false});
+$('reset').addEventListener('click',()=>{$('confirm').hidden=false;$('confirm').scrollIntoView({block:'center'})});
 $('no').addEventListener('click',()=>{$('confirm').hidden=true});
 $('yes').addEventListener('click',()=>{S=fresh();$('confirm').hidden=true;render();$('q').scrollIntoView({block:'start'})});
 addEventListener('keydown',e=>{if(e.target.closest('input,textarea'))return;if(e.key==='ArrowLeft')go(S.i+1);if(e.key==='ArrowRight')go(S.i-1)});
