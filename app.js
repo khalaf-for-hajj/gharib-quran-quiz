@@ -1,140 +1,124 @@
-// مسابقة غريب القرآن — النسخة الجماعية المباشرة (مقدّم + لاعبون)
-import { firebaseConfig } from './config.js';
-import { Q } from './questions.js?v=9';
+// مسابقة غريب القرآن — النسخة الجماعية المباشرة (مقدّم + لاعبون) على Supabase
+//
+// طريقة التزامن (حتى تبقى ضمن حدود الخطة المجانية):
+//  - اللاعب يسمع صفّاً واحداً فقط: حالة الغرفة + ملخّص النتائج الذي يرسله المقدّم.
+//  - المقدّم وحده يسمع دخول اللاعبين وإجاباتهم، ويحسب النقاط، ثم يرسل الملخّص
+//    مرة واحدة عند كل تغيير (بداية السؤال، إظهار الجواب، دخول لاعبين جدد).
+import { supabaseConfig } from './config.js?v=10';
+import { Q } from './questions.js?v=10';
+import { makeBackend } from './backend.js?v=10';
 
 const L = ['أ', 'ب', 'ج', 'د'];
-const FB = 'https://www.gstatic.com/firebasejs/10.12.2/';
 const $ = id => document.getElementById(id);
 const ar = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const mark = v => v.replace(/\[\[(.+?)\]\]/g, '<mark>$1</mark>');
 // ترتيب الخيارات ثابت لكل سؤال، فيراه المقدّم واللاعبون بالترتيب نفسه
 const O = Q.map((q, i) => { const a = q.d.slice(), p = (i * 5 + 2) % 4; a.splice(p, 0, q.c); return { a, p }; });
-
-/* ---------- قاعدة البيانات: Firebase، أو وضع تجريبي محلي ---------- */
-async function makeDB() {
-  if (firebaseConfig.apiKey) {
-    const A = await import(FB + 'firebase-app.js');
-    const D = await import(FB + 'firebase-database.js');
-    const U = await import(FB + 'firebase-auth.js');
-    const app = A.initializeApp(firebaseConfig);
-    const cred = await U.signInAnonymously(U.getAuth(app));
-    const db = D.getDatabase(app);
-    // لا نفتح اتصالاً بقاعدة البيانات إلا عند الحاجة، لأن الخطة المجانية تسمح بـ١٠٠ اتصال فقط في الوقت نفسه
-    D.goOffline(db);
-    let off = 0; // فرق ساعة الجهاز عن ساعة الخادم، حتى يتطابق المؤقت عند الجميع
-    D.onValue(D.ref(db, '.info/serverTimeOffset'), s => (off = s.val() || 0));
-    return {
-      uid: cred.user.uid, demo: false,
-      now: () => Date.now() + off,
-      ts: () => D.serverTimestamp(),
-      get: async p => (await D.get(D.ref(db, p))).val(),
-      set: (p, v) => D.set(D.ref(db, p), v),
-      update: (p, v) => D.update(D.ref(db, p), v),
-      on: (p, cb) => D.onValue(D.ref(db, p), s => cb(s.val())),
-      onConn: cb => D.onValue(D.ref(db, '.info/connected'), s => cb(!!s.val())),
-      reconnect: () => { D.goOffline(db); D.goOnline(db); },
-      online: () => D.goOnline(db),
-      offline: () => D.goOffline(db)
-    };
-  }
-  const K = 'khalaf-demo-db';
-  const read = () => { try { return JSON.parse(localStorage.getItem(K)) || {}; } catch (e) { return {}; } };
-  const at = (o, p) => p.split('/').filter(Boolean).reduce((x, k) => (x == null ? undefined : x[k]), o);
-  const put = (o, p, v) => {
-    const ks = p.split('/').filter(Boolean); let x = o;
-    ks.slice(0, -1).forEach(k => { if (typeof x[k] !== 'object' || x[k] === null) x[k] = {}; x = x[k]; });
-    if (v === null || v === undefined) delete x[ks[ks.length - 1]]; else x[ks[ks.length - 1]] = v;
-  };
-  const subs = new Set();
-  const fire = () => { const t = read(); subs.forEach(s => s.cb(JSON.parse(JSON.stringify(at(t, s.p) ?? null)))); };
-  addEventListener('storage', e => { if (e.key === K) fire(); });
-  const save = t => { localStorage.setItem(K, JSON.stringify(t)); setTimeout(fire, 0); };
-  let uid = sessionStorage.getItem('khalaf-demo-uid');
-  if (!uid) { uid = 'u' + Math.random().toString(36).slice(2, 10); sessionStorage.setItem('khalaf-demo-uid', uid); }
-  return {
-    uid, demo: true,
-    now: () => Date.now(),
-    ts: () => Date.now(),
-    get: async p => at(read(), p) ?? null,
-    set: async (p, v) => { const t = read(); put(t, p, v); save(t); },
-    update: async (p, v) => { const t = read(); for (const k in v) put(t, p + '/' + k, v[k]); save(t); },
-    on: (p, cb) => { const s = { p, cb }; subs.add(s); setTimeout(() => cb(at(read(), p) ?? null), 0); return () => subs.delete(s); },
-    onConn: cb => cb(true),
-    reconnect: () => fire(),
-    online: () => { },
-    offline: () => { }
-  };
-}
+const randKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
 
 /* ---------- الحالة ---------- */
-let DB = null, room = null, unsub = null;
-let ses = loadSes();            // { role: 'host' | 'player' | 'setup' | null, code }
+const DEMO = !(supabaseConfig.url && supabaseConfig.key);
+// في الوضع التجريبي تُحفظ الجلسة لكل نافذة على حدة، حتى يكون المقدّم واللاعب في نافذتين مختلفتين
+function store() { try { return DEMO ? sessionStorage : localStorage; } catch (e) { return null; } }
+function load(k, d) { try { return JSON.parse(store().getItem(k)) || d; } catch (e) { return d; } }
+function keep(k, v) { try { store().setItem(k, JSON.stringify(v)); } catch (e) { } }
+
+let BE = null, room;            // room: undefined = جارٍ التحميل، null = لا توجد غرفة
+let ses = load('khalaf-session2', { role: null }); // { role, code, key (للمقدّم), me {name,g}, ans {pos:k} }
+const ident = load('khalaf-ident', null) || { uid: 'p' + randKey().slice(0, 20), key: randKey() };
+keep('khalaf-ident', ident);
 let draft = { groups: ['المجموعة الأولى', 'المجموعة الثانية'], count: 20, shuffle: true, timer: 30 };
 let join = { g: null, name: '' };
 let homeCode = new URLSearchParams(location.search).get('r') || '';
-
-// في الوضع التجريبي تُحفظ الجلسة لكل نافذة على حدة، حتى يكون المقدّم واللاعب في نافذتين مختلفتين
-function store() { try { return firebaseConfig.apiKey ? localStorage : sessionStorage; } catch (e) { return null; } }
-function loadSes() { try { return JSON.parse(store().getItem('khalaf-session')) || { role: null }; } catch (e) { return { role: null }; } }
-function setSes(s) { ses = s; try { store().setItem('khalaf-session', JSON.stringify(s)); } catch (e) { } }
+const isHost = () => ses.role === 'host';
+function setSes(s) { ses = s; keep('khalaf-session2', s); }
 function toast(t) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), 3500); }
-const fail = e => { console.error(e); toast('تعذّر الحفظ، تأكّد من الاتصال بالإنترنت وحاول مرة أخرى'); };
+const fail = e => { console.error(e); toast('تعذّر الإرسال، تأكّد من الاتصال بالإنترنت وحاول مرة أخرى'); };
 
-let want = false; // هل نحتاج الاتصال الآن؟
-function goOn() { if (!want) { want = true; DB.online(); } }
-function goOff() { if (want) { want = false; DB.offline(); } connBar(); }
-function watch(code, keep) { // keep: أبقِ الشاشة الحالية حتى تصل البيانات الجديدة
-  goOn();
-  if (unsub) unsub();
-  if (!keep) room = undefined;
-  unsub = DB.on('rooms/' + code, v => { room = v; lastSync = Date.now(); render(); });
+/* ---------- الاتصال بالغرفة ---------- */
+let listening = false, online = true, token = 0, retryT = null, lastSync = 0;
+async function fetchRoom(code) {
+  const r = await BE.room(code);
+  if (!r) { room = null; render(); return; }
+  const nr = { meta: r.meta, state: r.state, summary: r.summary || {} };
+  if (isHost()) {
+    const [pl, an] = await Promise.all([BE.players(code), BE.answers(code)]);
+    nr.players = {}; pl.forEach((p, idx) => (nr.players[p.uid] = { name: p.name, g: p.g, t: idx }));
+    nr.answers = {}; an.forEach(a => { (nr.answers[a.pos] = nr.answers[a.pos] || {})[a.uid] = a.k; });
+  }
+  room = nr; lastSync = Date.now(); online = true; render();
 }
+function watch(code, keepView) {
+  if (!keepView) room = undefined;
+  const my = ++token;
+  listening = true; clearTimeout(retryT);
+  BE.listen(code, isHost(), {
+    room: row => { if (my !== token || !room) return; room.meta = row.meta; room.state = row.state; room.summary = row.summary || {}; lastSync = Date.now(); render(); },
+    player: p => { if (my !== token || !room || !room.players) return; if (!room.players[p.uid]) room.players[p.uid] = { name: p.name, g: p.g, t: Object.keys(room.players).length }; render(); rosterSoon(); },
+    answer: a => { if (my !== token || !room || !room.answers) return; (room.answers[a.pos] = room.answers[a.pos] || {})[a.uid] = a.k; render(); },
+    status: s => {
+      if (my !== token) return;
+      if (s === 'SUBSCRIBED') { online = true; connBar(); fetchRoom(code).catch(() => { online = false; connBar(); }); }
+      else if (listening && (s === 'CHANNEL_ERROR' || s === 'TIMED_OUT' || s === 'CLOSED')) {
+        online = false; connBar();
+        retryT = setTimeout(() => { if (my === token && listening) watch(code, true); }, 3000);
+      }
+    }
+  });
+  render();
+}
+function unwatch() { token++; listening = false; clearTimeout(retryT); try { BE.stop(); } catch (e) { } connBar(); }
+function connBar() { const el = $('conn'); if (el) el.hidden = online || !listening || !ses.code; }
 
-/* ---------- حماية الاتصال ----------
-   في الباص والجوال تنقطع الشبكة أو تتبدّل بين الأبراج، وقد يبقى الاتصال «ميتاً» بصمت،
-   أو يُقفل الجوال شاشته. هنا: مؤشر للاتصال، وإعادة اتصال عند الرجوع للصفحة،
-   وفحص دوري يتأكد أن حالة الغرفة عندنا هي نفسها في الخادم */
-let lastSync = 0, online = false, checking = false;
-function connBar() {
-  const el = $('conn'); if (!el) return;
-  el.hidden = online || !want || !ses.code;
-}
-function resync(force) {
-  if (!DB || !ses.code || !(ses.role === 'host' || ses.role === 'player')) return;
-  if (!want && room && room.state && room.state.phase === 'end') return; // المسابقة انتهت، لا داعي للاتصال
-  if (force) { DB.reconnect(); watch(ses.code, true); return; }
-  if (checking) return;
+// فحص دوري: إذا مات الاتصال بصمت (شائع في الباص)، نقرأ حالة الغرفة مباشرة ونعيد الاتصال
+const active = () => BE && ses.code && (ses.role === 'host' || ses.role === 'player');
+let checking = false;
+async function check() {
+  if (!active() || checking || !listening) return;
+  if (room && room.state && room.state.phase === 'end') return;
   checking = true;
-  const t = setTimeout(() => { checking = false; DB.reconnect(); watch(ses.code, true); }, 6000); // لم يرد الخادم خلال ٦ ثوانٍ
-  DB.get('rooms/' + ses.code + '/state').then(st => {
-    clearTimeout(t); checking = false;
-    const mine = room && room.state;
-    if (st && (!mine || st.phase !== mine.phase || st.i !== mine.i)) watch(ses.code, true); // الحالة عندنا قديمة
-  }).catch(() => { clearTimeout(t); checking = false; });
+  try {
+    const r = await BE.room(ses.code);
+    online = true; connBar();
+    const a = room && room.state, b = r && r.state;
+    const stale = !room || !r || a.phase !== b.phase || a.i !== b.i || (room.summary || {}).v !== (r.summary || {}).v;
+    if (stale) watch(ses.code, true);
+  } catch (e) { online = false; connBar(); }
+  checking = false;
 }
+setInterval(() => { if (document.visibilityState === 'visible') check(); }, 12000);
 // إذا بقيت الصفحة في الخلفية أكثر من ٤٥ ثانية نغلق الاتصال لنوفّر مكاناً لغيرنا، ونعيده عند الرجوع
 let hideT = null;
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') { clearTimeout(hideT); resync(true); }
-  else { clearTimeout(hideT); hideT = setTimeout(() => { if (document.visibilityState === 'hidden') goOff(); }, 45000); }
+  clearTimeout(hideT);
+  if (document.visibilityState === 'visible') {
+    if (active() && !(room && room.state && room.state.phase === 'end')) { BE.sync().catch(() => { }); watch(ses.code, true); }
+  } else hideT = setTimeout(() => { if (document.visibilityState === 'hidden' && listening) unwatch(); }, 45000);
 });
-addEventListener('online', () => resync(true));
-addEventListener('pageshow', e => { if (e.persisted) resync(true); });
-setInterval(() => { if (document.visibilityState === 'visible') resync(false); }, 8000);
+addEventListener('online', () => { if (active()) watch(ses.code, true); });
+addEventListener('offline', () => { online = false; connBar(); });
 
-/* ---------- حسابات ---------- */
+/* ---------- حسابات (المقدّم يحسب من الإجابات، واللاعب يقرأ الملخّص) ---------- */
 const order = () => room.meta.order;
 const MAX = 4; // الحد الأقصى لأفراد كل مجموعة
 const cap = () => +(room && room.meta && room.meta.max) || MAX;
-function members(k) { const P = players(); return Object.keys(P).filter(u => P[u].g === k).length; }
 const groups = () => room.meta.groups || [];
-const players = () => room.players || {};
+const S = () => (room && room.summary) || {};
+function players() {
+  if (isHost()) return room.players || {};
+  const P = {};
+  (S().roster || []).forEach(([u, n, g], t) => (P[u] = { name: n, g, t }));
+  if (ses.me && ses.code && !P[ident.uid]) P[ident.uid] = { name: ses.me.name, g: ses.me.g, t: 1e9 };
+  return P;
+}
+function members(k) { const P = players(); return Object.keys(P).filter(u => P[u].g === k).length; }
 // سؤال لم يظهر جوابه (أُنهيت المسابقة أثناءه) لا يُحسب
 function counted(pos) { const st = room.state; return pos < st.i || (pos === st.i && st.phase !== 'question' && !st.skip); }
 // نقاط سؤال واحد: كل إجابة صحيحة نقطة، والمجموعة الناقصة تُحسب على أساس ٤
 // (صحيح × ٤ ÷ عدد أفرادها)، فمجموعة من ٣ أجاب كلهم صح تأخذ ٤ مثل المجموعة الكاملة
 function points(pos) {
+  if (!isHost()) return S().gain || groups().map(() => 0);
   const G = groups(), P = players(), ans = (room.answers || {})[pos] || {}, cp = O[order()[pos]].p;
   const right = G.map(() => 0);
   for (const u in ans) if (ans[u] === cp && P[u]) right[P[u].g]++;
@@ -142,6 +126,7 @@ function points(pos) {
 }
 // مجموع النقاط لكل مجموعة عن الأسئلة التي قبل upto (أو كل ما ظهر جوابه)
 function scores(upto) {
+  if (!isHost()) return (upto === undefined ? S().scores : S().prev) || groups().map(() => 0);
   const s = groups().map(() => 0), A = room.answers || {};
   for (const pos in A) {
     if (!A[pos] || (upto === undefined ? !counted(+pos) : +pos >= upto)) continue;
@@ -152,6 +137,7 @@ function scores(upto) {
 const rankOf = (arr, k) => 1 + arr.filter(v => v > arr[k]).length;
 // نتيجة لاعب في سؤال: صح / خطأ / لم يُجب
 function res(pos, u) {
+  if (!isHost()) { const r = (S().res || {})[u]; return r === 'ok' || r === 'bad' ? r : 'none'; }
   const a = ((room.answers || {})[pos] || {})[u];
   if (a === undefined || a === null) return 'none';
   return a === O[order()[pos]].p ? 'ok' : 'bad';
@@ -160,15 +146,49 @@ const RES = { ok: 'صح', bad: 'خطأ', none: 'لم يُجب' };
 // أفراد مجموعة بترتيب دخولهم
 function team(k) { const P = players(); return Object.keys(P).filter(u => P[u].g === k).sort((a, b) => (P[a].t || 0) - (P[b].t || 0)).map(u => ({ u, name: P[u].name })); }
 // عدد الأسئلة التي ظهر جوابها
-function shown() { let n = 0; for (let i = 0; i < order().length; i++) if (counted(i)) n++; return n; }
+function shown() { if (!isHost()) return S().shown || 0; let n = 0; for (let i = 0; i < order().length; i++) if (counted(i)) n++; return n; }
 // إحصائية لاعب على كل الأسئلة التي ظهر جوابها
-function stat(u) { const t = { ok: 0, bad: 0, none: 0 }; for (let i = 0, n = shown(); i < n; i++) t[res(i, u)]++; return t; }
+function stat(u) {
+  if (!isHost()) return (S().stats || {})[u] || { ok: 0, bad: 0, none: 0 };
+  const t = { ok: 0, bad: 0, none: 0 }; for (let i = 0, n = shown(); i < n; i++) t[res(i, u)]++; return t;
+}
 const fmt = v => ar(Math.round(v * 10) / 10).replace('.', '٫');
+function myAns(pos) { const a = (ses.ans || {})[pos]; return a === undefined ? null : a; }
 function thisQ() {
-  const st = room.state, qi = order()[st.i], ans = (room.answers || {})[st.i] || {};
+  const st = room.state, qi = order()[st.i];
+  let ans;
+  if (isHost()) ans = (room.answers || {})[st.i] || {};
+  else { ans = {}; if (myAns(st.i) !== null) ans[ident.uid] = myAns(st.i); }
   return { st, qi, q: Q[qi], o: O[qi], ans };
 }
 function gain() { return points(room.state.i); } // نقاط السؤال الحالي لكل مجموعة
+
+// الملخّص الذي يرسله المقدّم للاعبين
+function makeSummary(st) {
+  const was = room.state; room.state = st;
+  try {
+    const P = room.players || {};
+    const roster = Object.keys(P).sort((a, b) => P[a].t - P[b].t).map(u => [u, P[u].name, P[u].g]);
+    const s = { v: Date.now(), roster, shown: shown() };
+    if (st.phase !== 'lobby') {
+      s.scores = scores(); s.prev = scores(st.i); s.gain = points(st.i);
+      if (st.phase !== 'question') { s.res = {}; const A = (room.answers || {})[st.i] || {}; for (const u in A) s.res[u] = res(st.i, u); }
+      s.stats = {}; for (const u in P) s.stats[u] = stat(u);
+    }
+    return s;
+  } finally { room.state = was; }
+}
+let busy = false;
+async function publish(st) { // st: الحالة الجديدة، أو null لإرسال الملخّص فقط
+  const target = st || room.state, s = makeSummary(target);
+  busy = true;
+  try {
+    const ns = await BE.hostUpdate(ses.code, ses.key, st, s);
+    room.state = ns || target; room.summary = s; render();
+  } finally { busy = false; }
+}
+let rosterT = null; // دخول لاعبين جدد: نرسل القائمة بعد لحظة، مرة واحدة لكل دفعة
+function rosterSoon() { clearTimeout(rosterT); rosterT = setTimeout(() => { if (isHost() && room) publish(null).catch(() => { }); }, 1500); }
 
 /* ---------- المؤقت ---------- */
 const TIMES = [0, 15, 20, 30, 45, 60];
@@ -176,7 +196,7 @@ const limit = () => +(room && room.meta && room.meta.timer) || 0;
 function left() { // الثواني المتبقية، أو null إذا لا يوجد مؤقت
   const st = room && room.state, T = limit();
   if (!T || !st || st.phase !== 'question' || typeof st.t0 !== 'number') return null;
-  return Math.max(0, T - (DB.now() - st.t0) / 1000);
+  return Math.max(0, T - (BE.now() - st.t0) / 1000);
 }
 const timeUp = () => left() === 0;
 let beepCtx = null;
@@ -192,17 +212,16 @@ let doneFor = null, autoFor = null;
 function tick() {
   const r = left(), el = $('timer');
   if (el && r !== null) {
-    const T = limit();
     $('tnum').textContent = ar(Math.ceil(r));
-    $('tbar').style.width = (r / T * 100) + '%';
+    $('tbar').style.width = (r / limit() * 100) + '%';
     el.classList.toggle('warn', r <= 5);
   }
   if (r === 0 && doneFor !== room.state.i) {      // انتهى الوقت: مرة واحدة لكل سؤال
     doneFor = room.state.i; beep();
-    if (ses.role === 'host') act.reveal(); else render();
+    if (isHost()) act.reveal(); else render();
   }
 }
-setInterval(() => { if (DB && room && room.state && room.state.phase === 'question') tick(); }, 250);
+setInterval(() => { if (BE && room && room.state && room.state.phase === 'question') tick(); }, 250);
 
 /* ---------- قطع الواجهة ---------- */
 function qHead() {
@@ -223,7 +242,7 @@ function board(myG, withGain, host) {
   const s = scores(), G = groups(), g = withGain ? gain() : null;
   const i = room.state.i, before = withGain ? scores(i) : null;
   const max = Math.max(1, ...s);
-  const rows = G.map((name, k) => ({ name, k, v: s[k] })).sort((a, b) => b.v - a.v);
+  const rows = G.map((name, k) => ({ name, k, v: s[k] || 0 })).sort((a, b) => b.v - a.v);
   return `<div class="sb">${rows.map(r => {
     const rk = rankOf(s, r.k);
     let mv = '';
@@ -385,7 +404,7 @@ function playerJoin() {
   <button class="main" data-act="join" ${join.g === null || members(join.g) >= cap() ? 'disabled' : ''}>دخول المسابقة</button>
   <p style="text-align:center"><button class="linkbtn" data-act="leave">رجوع</button></p>`;
 }
-function me() { return players()[DB.uid]; }
+function me() { return ses.me ? players()[ident.uid] : null; }
 function playerWait() {
   const m = me(), total = Object.keys(players()).length;
   return `<div class="card wait"><p class="big">أهلاً ${esc(m.name)}</p>
@@ -395,18 +414,22 @@ function playerWait() {
     <p style="text-align:center"><button class="linkbtn" data-act="leave">خروج</button></p>`;
 }
 function playerQuestion() {
-  const { o, ans } = thisQ(), mine = ans[DB.uid];
+  const { o, ans } = thisQ(), mine = ans[ident.uid];
   const done = mine !== undefined && mine !== null, late = !done && timeUp();
   return qHead() + `<div class="opts">${o.a.map((t, k) => `<button class="opt${done && mine === k ? ' sel' : ''}" data-act="ans" data-k="${k}" ${done || late ? 'disabled' : ''}><b>${L[k]}</b><span>${t}</span></button>`).join('')}</div>
   ${done ? '<p class="big" style="color:var(--gold)">وصلت إجابتك، انتظر إظهار الجواب</p>' : late ? '<p class="big" style="color:var(--bad)">انتهى الوقت</p>' : '<p class="muted" style="text-align:center">اختر إجابة واحدة، ولا يمكن تغييرها بعد الإرسال.</p>'}`;
 }
 function playerReveal() {
-  const { q, o, ans } = thisQ(), mine = ans[DB.uid];
-  const has = mine !== undefined && mine !== null;
-  const ban = !has ? '<div class="banner none">لم تُجب على هذا السؤال</div>' : mine === o.p ? '<div class="banner ok">إجابة صحيحة، أحسنت</div>' : '<div class="banner bad">إجابة غير صحيحة</div>';
+  const { st, q, o, ans } = thisQ();
+  const rr = res(st.i, ident.uid);           // كما حسبه المقدّم
+  let mine = ans[ident.uid];
+  if ((mine === undefined || mine === null) && rr === 'ok') mine = o.p;
+  const has = rr !== 'none' || (mine !== undefined && mine !== null);
+  const ok = rr === 'ok' || mine === o.p;
+  const ban = !has ? '<div class="banner none">لم تُجب على هذا السؤال</div>' : ok ? '<div class="banner ok">إجابة صحيحة، أحسنت</div>' : '<div class="banner bad">إجابة غير صحيحة</div>';
   return ban + qHead() + `<div class="opts">${o.a.map((t, k) => `<div class="opt${k === o.p ? ' ok' : has && k === mine ? ' bad' : ''}"><b>${L[k]}</b><span>${t}</span></div>`).join('')}</div>
   ${explain(q, o)}
-  <h2>مجموعتك في هذا السؤال</h2>${teamNow(me().g, DB.uid)}
+  <h2>مجموعتك في هذا السؤال</h2>${teamNow(me().g, ident.uid)}
   <h2>النتيجة</h2>${board(me().g, true)}
   <p class="muted" style="text-align:center">انتظر السؤال التالي من المقدّم</p>`;
 }
@@ -419,6 +442,7 @@ function render() {
     $('app').innerHTML = '<div class="card"><p class="big">حدث خطأ في العرض</p><p class="muted" style="text-align:center">اضغط الزر لإعادة التحميل، وستعود إلى مكانك.</p><button class="main" data-act="reload">إعادة التحميل</button></div>';
   }
 }
+let endT = null;
 function draw() {
   const app = $('app');
   const focus = document.activeElement && document.activeElement.id;
@@ -428,16 +452,16 @@ function draw() {
   else if (room === undefined) h = '<p class="muted ui">جارٍ الاتصال بالغرفة…</p>';
   else if (!room || !room.meta) {
     h = `<div class="card"><p class="big">لا توجد مسابقة بهذا الرمز</p><p class="muted" style="text-align:center">تأكّد من الرمز، أو ربما أنهى المقدّم المسابقة.</p><button class="main" data-act="leave">رجوع</button></div>`;
-  } else if (ses.role === 'host') {
+  } else if (isHost()) {
     const ph = room.state ? room.state.phase : 'lobby';
     h = ph === 'lobby' ? hostLobby() : ph === 'question' ? hostQuestion() : ph === 'reveal' ? hostReveal() : hostEnd();
   } else {
     const ph = room.state ? room.state.phase : 'lobby';
-    h = !me() ? (ph === 'end' ? final(null) : playerJoin()) : ph === 'lobby' ? playerWait() : ph === 'question' ? playerQuestion() : ph === 'reveal' ? playerReveal() : final(me().g) + `<h2 style="margin-top:22px">مجموعتك: نتيجة كل فرد</h2><p class="muted">من ${ar(shown())} سؤالاً</p>${teamTotals(me().g, DB.uid)}` + '<p style="text-align:center"><button class="linkbtn" data-act="leave">خروج</button></p>';
+    h = !me() ? (ph === 'end' ? final(null) : playerJoin()) : ph === 'lobby' ? playerWait() : ph === 'question' ? playerQuestion() : ph === 'reveal' ? playerReveal() : final(me().g) + `<h2 style="margin-top:22px">مجموعتك: نتيجة كل فرد</h2><p class="muted">من ${ar(shown())} سؤالاً</p>${teamTotals(me().g, ident.uid)}` + '<p style="text-align:center"><button class="linkbtn" data-act="leave">خروج</button></p>';
   }
   app.innerHTML = h;
   // انتهت المسابقة: النتائج صارت ثابتة، فنغلق الاتصال بعد لحظة
-  if (room && room.state && room.state.phase === 'end' && want) setTimeout(() => { if (room && room.state && room.state.phase === 'end') goOff(); }, 3000);
+  if (room && room.state && room.state.phase === 'end' && listening && !endT) endT = setTimeout(() => { endT = null; if (room && room.state && room.state.phase === 'end') unwatch(); }, 4000);
   connBar();
   if (focus && $(focus) && /^(code|pname|title|g\d+)$/.test(focus)) { const el = $(focus); el.focus(); const v = el.value; el.setSelectionRange?.(v.length, v.length); }
   if ($('timer')) tick();
@@ -446,12 +470,11 @@ function draw() {
 }
 
 /* ---------- الأفعال ---------- */
-const R = p => 'rooms/' + ses.code + (p ? '/' + p : '');
 const act = {
   goJoin() {
     const c = ($('code').value || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '');
     if (c.length !== 4) return toast('الرمز أربعة أرقام');
-    setSes({ role: 'player', code: c }); join = { g: null, name: join.name }; watch(c); render();
+    setSes({ role: 'player', code: c }); join = { g: null, name: join.name }; watch(c);
   },
   setup() { setSes({ role: 'setup' }); render(); },
   addG() { draft.groups.push('المجموعة ' + ar(draft.groups.length + 1)); render(); },
@@ -462,15 +485,14 @@ const act = {
     let idx = Q.map((_, i) => i);
     if (draft.shuffle) for (let i = idx.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
     idx = idx.slice(0, +draft.count);
+    const meta = { groups: G, order: idx, title: (draft.title || '').trim(), timer: +draft.timer || 0, max: MAX };
     el.disabled = true;
-    goOn();
     try {
-      let code;
-      for (let t = 0; t < 8; t++) { const c = String(1000 + Math.floor(Math.random() * 9000)); if (!(await DB.get('rooms/' + c + '/meta'))) { code = c; break; } }
+      const key = randKey();
+      let code = null;
+      for (let t = 0; t < 8 && !code; t++) { const c = String(1000 + Math.floor(Math.random() * 9000)); if (await BE.create(c, key, meta)) code = c; }
       if (!code) throw new Error('no code');
-      await DB.set('rooms/' + code + '/meta', { host: DB.uid, groups: G, order: idx, title: (draft.title || '').trim(), timer: +draft.timer || 0, max: MAX, created: Date.now() });
-      await DB.set('rooms/' + code + '/state', { phase: 'lobby', i: 0, qkey: '0' });
-      setSes({ role: 'host', code }); watch(code);
+      setSes({ role: 'host', code, key }); watch(code);
     } catch (e) { el.disabled = false; fail(e); }
   },
   copyRep() {
@@ -480,32 +502,46 @@ const act = {
     if (!navigator.clipboard) { box.hidden = false; box.select(); }
   },
   copy() { navigator.clipboard?.writeText(joinURL(ses.code)).then(() => toast('نُسخ الرابط'), () => toast('انسخ الرابط الظاهر تحت الرمز')); },
-  start() { DB.set(R('state'), { phase: 'question', i: 0, qkey: '0', t0: DB.ts() }).catch(fail); },
-  reveal() { if (room.state.phase === 'question') DB.set(R('state'), { ...room.state, phase: 'reveal' }).catch(fail); },
-  next() {
+  start(el) { if (el) el.disabled = true; publish({ phase: 'question', i: 0 }).catch(e => { fail(e); render(); }); },
+  reveal() { if (room.state.phase === 'question' && !busy) publish({ ...room.state, phase: 'reveal' }).catch(e => { fail(e); render(); }); },
+  next(el) {
+    if (busy) return; if (el) el.disabled = true;
     const i = room.state.i + 1;
-    DB.set(R('state'), i < order().length ? { phase: 'question', i, qkey: String(i), t0: DB.ts() } : { ...room.state, phase: 'end' }).catch(fail);
+    publish(i < order().length ? { phase: 'question', i } : { ...room.state, phase: 'end' }).catch(e => { fail(e); render(); });
   },
-  end() { if (armed('end')) DB.set(R('state'), { ...room.state, phase: 'end', skip: room.state.phase === 'question' }).catch(fail); },
-  close() { if (armed('close')) { DB.set(R('state'), { ...room.state, phase: 'end' }).catch(fail); act.leave(); } },
+  end() { if (armed('end')) publish({ ...room.state, phase: 'end', skip: room.state.phase === 'question' }).catch(fail); },
+  close() { if (armed('close')) { publish({ ...room.state, phase: 'end' }).catch(() => { }); act.leave(); } },
   again() { draft.groups = groups().slice(); draft.timer = limit(); act.leave(); setSes({ role: 'setup' }); render(); },
   pickG(el) { join.g = +el.dataset.k; render(); },
-  join(el) {
+  async join(el) {
     const name = ($('pname').value || '').trim().slice(0, 30);
     if (!name) { toast('اكتب اسمك أولاً'); $('pname').focus(); return; }
     if (members(join.g) >= cap()) { toast('اكتملت هذه المجموعة، اختر مجموعة أخرى'); join.g = null; render(); return; }
     el.disabled = true;
-    DB.set(R('players/' + DB.uid), { name, g: join.g, t: Date.now() }).catch(e => { el.disabled = false; fail(e); });
+    try {
+      const r = await BE.join(ses.code, ident.uid, ident.key, name, join.g);
+      if (r === 'ok') { setSes({ ...ses, me: { name, g: join.g }, ans: {} }); render(); }
+      else if (r === 'full') { toast('اكتملت هذه المجموعة، اختر مجموعة أخرى'); join.g = null; fetchRoom(ses.code).catch(() => render()); }
+      else if (r === 'noroom') { room = null; render(); }
+      else { el.disabled = false; toast('تعذّر الدخول، حاول مرة أخرى'); }
+    } catch (e) { el.disabled = false; fail(e); }
   },
-  ans(el) {
-    const st = room.state, k = +el.dataset.k;
-    if (st.phase !== 'question' || timeUp()) return;
+  async ans(el) {
+    const st = room.state, k = +el.dataset.k, pos = st.i;
+    if (st.phase !== 'question' || timeUp() || myAns(pos) !== null) return;
     document.querySelectorAll('[data-act=ans]').forEach(b => (b.disabled = true));
     el.classList.add('sel');
-    DB.set(R('answers/' + st.i + '/' + DB.uid), k).catch(e => { fail(e); render(); });
+    try {
+      const r = await BE.answer(ses.code, ident.uid, ident.key, pos, k);
+      if (r === 'ok' || r === 'dup') setSes({ ...ses, ans: { ...(ses.ans || {}), [pos]: k } });
+      else if (r === 'late') toast('انتهى الوقت قبل وصول إجابتك');
+      else if (r === 'closed') toast('انتهى هذا السؤال');
+      else toast('تعذّر إرسال الإجابة');
+      render();
+    } catch (e) { fail(e); render(); }
   },
   reload() { location.reload(); },
-  leave() { if (unsub) unsub(); unsub = null; goOff(); room = undefined; setSes({ role: null }); homeCode = ''; history.replaceState(null, '', location.pathname); render(); }
+  leave() { unwatch(); room = undefined; setSes({ role: null }); homeCode = ''; history.replaceState(null, '', location.pathname); render(); }
 };
 // تأكيد بالضغط مرتين على الزر نفسه: أول ضغطة تحوّل الزر نفسه إلى «اضغط مرة أخرى للتأكيد»
 let arm = { k: null, t: 0 };
@@ -530,8 +566,6 @@ document.addEventListener('input', e => {
   else if (t.id === 'title') draft.title = t.value;
   else if (t.id === 'pname') join.name = t.value;
   else if (t.id === 'code') homeCode = t.value;
-  else if (t.id === 'count') draft.count = +t.value;
-  else if (t.id === 'shuffle') draft.shuffle = t.checked;
 });
 document.addEventListener('change', e => {
   if (e.target.id === 'count') draft.count = +e.target.value;
@@ -546,12 +580,11 @@ document.addEventListener('keydown', e => {
 
 /* ---------- البدء ---------- */
 (async () => {
-  try { DB = await makeDB(); }
-  catch (e) { console.error(e); $('app').innerHTML = '<div class="card"><p class="big">تعذّر الاتصال</p><p class="muted" style="text-align:center">تأكّد من الإنترنت ثم أعد تحميل الصفحة.</p></div>'; return; }
-  $('demo').hidden = !DB.demo;
-  let everOn = false;
-  DB.onConn(c => { const was = online; online = c; connBar(); if (c && !was && everOn) resync(true); if (c) everOn = true; });
-  if (homeCode && !(ses.role && ses.code === homeCode)) setSes({ role: 'player', code: homeCode.replace(/\D/g, '') });
+  try { BE = await makeBackend(supabaseConfig); }
+  catch (e) { console.error(e); $('app').innerHTML = '<div class="card"><p class="big">تعذّر الاتصال</p><p class="muted" style="text-align:center">تأكّد من الإنترنت ثم أعد تحميل الصفحة.</p><button class="main" data-act="reload">إعادة التحميل</button></div>'; return; }
+  $('demo').hidden = !BE.demo;
+  const qc = homeCode.replace(/\D/g, '');
+  if (qc.length === 4 && !(ses.role && ses.code === qc)) setSes({ role: 'player', code: qc });
   if ((ses.role === 'host' || ses.role === 'player') && ses.code) watch(ses.code);
-  render();
+  else render();
 })();
