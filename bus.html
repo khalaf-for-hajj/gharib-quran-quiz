@@ -139,6 +139,26 @@ main{padding-block:18px 8px}
   <div class="confirm ui" id="confirm" hidden><p>سيُمسح كل شيء: النقاط والإجابات، ويعود العرض إلى السؤال الأول.</p><button id="yes">نعم، صفّر</button><button id="no">تراجع</button></div>
 </section>
 
+<style>
+.closed{max-width:520px;margin:40px auto;padding:24px 18px;text-align:center;background:var(--card);border-radius:18px}
+.closed p{font:700 22px/1.5 "Noto Kufi Arabic",sans-serif;margin:0 0 8px}
+.closed small{display:block;color:var(--soft);font:500 15px/1.6 "Noto Kufi Arabic",sans-serif;margin-bottom:14px}
+.closed a{display:inline-block;background:#0f5f62;color:#fff;border-radius:12px;padding:12px 22px;text-decoration:none;font:700 16px "Noto Kufi Arabic",sans-serif}
+</style>
+<div class="closed wrap" id="busClosed" hidden><p>وضع الجهاز الواحد مغلق حالياً</p><small>أغلقته إدارة حملة الخلف. تستطيع المشاركة في المسابقة الجماعية بدلاً منه.</small><a href="index.html">المسابقة الجماعية</a></div>
+<script type="module">
+// إدارة الحملة تفتح وتغلق هذا الوضع. إذا لم يوجد إنترنت نعتمد آخر حالة عرفناها
+import { supabaseConfig } from './config.js?v=12';
+import { makeBackend } from './backend.js?v=12';
+const show = open => { document.getElementById('busClosed').hidden = open; document.getElementById('q').hidden = !open; document.querySelector('.all').hidden = !open; };
+let last = true; try { last = localStorage.getItem('khalaf-bus-open') !== '0'; } catch (e) { }
+show(last);
+try {
+  const BE = await makeBackend(supabaseConfig), i = await BE.info(), open = i.bus_open !== false;
+  try { localStorage.setItem('khalaf-bus-open', open ? '1' : '0'); } catch (e) { }
+  show(open);
+} catch (e) { }
+</script>
 <script type="module">
 import { Q } from './questions.js';
 {

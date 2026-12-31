@@ -1,6 +1,6 @@
 // لوحة المشرف العام لمسابقة غريب القرآن — حملة الخلف
-import { supabaseConfig } from './config.js?v=11';
-import { makeBackend } from './backend.js?v=11';
+import { supabaseConfig } from './config.js?v=12';
+import { makeBackend } from './backend.js?v=12';
 
 const $ = id => document.getElementById(id);
 const ar = n => String(n ?? '').replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
@@ -13,7 +13,7 @@ const fail = e => { console.error(e); toast(String(e && e.message || e).includes
 const dt = x => { try { return new Date(x).toLocaleString('ar-SA', { calendar: 'gregory', dateStyle: 'medium', timeStyle: 'short' }); } catch (e) { return x; } };
 const day = d => { const z = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); };
 
-let BE = null, pass = null, tab = 'status', st = { open: true };
+let BE = null, pass = null, tab = 'status', st = { open: true, bus_open: true };
 let rep = null, live = null, sets = null, edit = null, qf = null, arm = { k: null, t: 0 }, purgeDate = '';
 const today = new Date();
 let range = { from: day(new Date(today.getTime() - 6 * 864e5)), to: day(today) };
@@ -54,6 +54,11 @@ function statusTab() {
     <div><p class="big">${st.open ? 'المسابقة مفتوحة' : 'المسابقة مغلقة'}</p>
     <p class="muted" style="margin:0">${st.open ? 'يستطيع إداريو الباصات فتح غرف جديدة.' : 'لا يمكن فتح غرف جديدة. الغرف التي بدأت قبل الإغلاق تكمل حتى نهايتها.'}</p></div>
     ${armBtn('toggle', st.open ? 'إغلاق المسابقة' : 'فتح المسابقة', st.open ? 'danger' : 'main')}
+  </div>
+  <div class="status ${st.bus_open !== false ? 'on' : 'off'}">
+    <div><p class="big">${st.bus_open !== false ? 'وضع الجهاز الواحد (للباص) مفتوح' : 'وضع الجهاز الواحد (للباص) مغلق'}</p>
+    <p class="muted" style="margin:0">${st.bus_open !== false ? 'يظهر رابطه في الصفحة الرئيسية، ويعمل لمن يفتحه.' : 'اختفى رابطه من الصفحة الرئيسية، ومن يفتح رابطه مباشرة تظهر له رسالة أنه مغلق.'}</p></div>
+    ${armBtn('toggleBus', st.bus_open !== false ? 'إغلاق وضع الباص' : 'فتح وضع الباص', st.bus_open !== false ? 'danger' : 'main')}
   </div>
   <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">الغرف الشغّالة الآن</h2><button class="alt" data-act="refreshLive">تحديث</button></div>
   ${!L ? '<p class="muted">جارٍ التحميل…</p>' : !L.length ? '<p class="muted">لا توجد غرف شغّالة الآن.</p>' : `<div class="scroll"><table><thead><tr><th>الباص</th><th>الإداري</th><th>المرحلة</th><th>السؤال</th><th>المتسابقون</th><th>آخر تحديث</th></tr></thead><tbody>${L.map(r => `<tr><td>${esc(ar(r.bus))}</td><td>${esc(r.host)}</td><td><span class="chip live">${r.status}</span></td><td class="n">${ar(r.shown)} من ${ar(r.n)}</td><td class="n">${ar(r.joined - r.left)}</td><td>${dt(r.updated)}</td></tr>`).join('')}</tbody></table></div>`}
@@ -241,6 +246,7 @@ const act = {
     catch (e) { fail(e); }
   },
   logout,
+  async toggleBus() { if (!armed('toggleBus')) return; try { st.bus_open = await BE.admin.setBus(pass, st.bus_open === false); toast(st.bus_open ? 'فُتح وضع الباص' : 'أُغلق وضع الباص'); render(); } catch (e) { fail(e); } },
   async toggle() { if (!armed('toggle')) return; try { st.open = await BE.admin.setOpen(pass, !st.open); toast(st.open ? 'فُتحت المسابقة' : 'أُغلقت المسابقة'); render(); } catch (e) { fail(e); } },
   refreshLive() { live = null; render(); loadLive(); },
   loadRep() { range = { from: $('from').value || range.from, to: $('to').value || range.to }; loadRep(); },

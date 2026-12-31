@@ -4,8 +4,8 @@
 //  - اللاعب يسمع صفّاً واحداً فقط: حالة الغرفة + ملخّص النتائج الذي يرسله المقدّم.
 //  - المقدّم وحده يسمع دخول اللاعبين وإجاباتهم، ويحسب النقاط، ثم يرسل الملخّص
 //    مرة واحدة عند كل تغيير (بداية السؤال، إظهار الجواب، دخول لاعبين جدد).
-import { supabaseConfig } from './config.js?v=11';
-import { makeBackend } from './backend.js?v=11';
+import { supabaseConfig } from './config.js?v=12';
+import { makeBackend } from './backend.js?v=12';
 
 const L = ['أ', 'ب', 'ج', 'د'];
 const $ = id => document.getElementById(id);
@@ -32,6 +32,7 @@ const ident = load('khalaf-ident', null) || { uid: 'p' + randKey().slice(0, 20),
 keep('khalaf-ident', ident);
 let draft = { groups: ['المجموعة الأولى', 'المجموعة الثانية'], count: 'all', shuffle: true, timer: 30, bus: '', hname: '', setId: null, ...load('khalaf-draft', {}) };
 let info = null;      // حالة المسابقة ومجموعات الأسئلة (لشاشة الإعداد)
+let busOpen = (() => { try { return localStorage.getItem('khalaf-bus-open') !== '0'; } catch (e) { return true; } })(); // هل وضع الباص مفتوح من الإدارة
 let stopBox = null, stopVal = ''; // نافذة إيقاف المسابقة برقم الغرفة
 let join = { g: null, name: '' };
 let homeCode = new URLSearchParams(location.search).get('r') || '';
@@ -330,7 +331,7 @@ function home() {
     <p class="muted">للمقدّم: تفتح غرفة، وتكتب أسماء المجموعات، ويدخل الجميع من جوالاتهم.</p>
     <button class="goldb" data-act="setup">أنا المقدّم</button>
   </div>
-  <p class="muted" style="text-align:center"><a href="bus.html" style="color:inherit">وضع الجهاز الواحد (للباص)</a></p>`;
+  ${busOpen ? '<p class="muted" style="text-align:center"><a href="bus.html" style="color:inherit">وضع الجهاز الواحد (للباص)</a></p>' : ''}`;
 }
 function setup() {
   if (!info) return '<p class="muted ui">جارٍ تحميل مجموعات الأسئلة…</p>';
@@ -694,6 +695,7 @@ document.addEventListener('keydown', e => {
   try { BE = await makeBackend(supabaseConfig); }
   catch (e) { console.error(e); $('app').innerHTML = '<div class="card"><p class="big">تعذّر الاتصال</p><p class="muted" style="text-align:center">تأكّد من الإنترنت ثم أعد تحميل الصفحة.</p><button class="main" data-act="reload">إعادة التحميل</button></div>'; return; }
   $('demo').hidden = !BE.demo;
+  BE.info().then(i => { busOpen = i.bus_open !== false; try { localStorage.setItem('khalaf-bus-open', busOpen ? '1' : '0'); } catch (e) { } if (!ses.role) render(); }).catch(() => { });
   const qc = homeCode.replace(/\D/g, '');
   if (qc.length === 4 && !(ses.role && ses.code === qc)) setSes({ role: 'player', code: qc });
   if ((ses.role === 'host' || ses.role === 'player') && ses.code) watch(ses.code);

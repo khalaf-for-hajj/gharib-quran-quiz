@@ -68,6 +68,7 @@ async function supabase(cfg) {
     admin: {
       login: pass => rpc('quiz_admin_login', { p_pass: pass }),
       setOpen: (pass, open) => rpc('quiz_admin_set_open', { p_pass: pass, p_open: open }),
+      setBus: (pass, open) => rpc('quiz_admin_set_bus', { p_pass: pass, p_open: open }),
       changePassword: (pass, nw) => rpc('quiz_admin_change_password', { p_pass: pass, p_new: nw }),
       sets: pass => rpc('quiz_admin_sets', { p_pass: pass }),
       saveSet: (pass, s) => rpc('quiz_admin_save_set', { p_pass: pass, p_id: s.id ?? null, p_name: s.name, p_questions: s.questions, p_active: s.active, p_sort: s.sort ?? 0 }),
@@ -85,7 +86,7 @@ async function demo() {
   const save = d => localStorage.setItem(K, JSON.stringify(d));
   let d0 = read();
   if (!d0.sets) { // نبدأ بالأسئلة الموجودة في questions.js مقسّمة إلى مجموعات من ٢٠
-    const { Q } = await import('./questions.js?v=11');
+    const { Q } = await import('./questions.js?v=12');
     const names = ['المجموعة الأولى', 'المجموعة الثانية', 'المجموعة الثالثة'];
     d0 = { open: true, sets: [0, 1, 2].map(k => ({ id: k + 1, name: names[k], sort: k + 1, active: true, questions: Q.slice(k * 20, k * 20 + 20) })), nextSet: 4 };
     save(d0);
@@ -107,7 +108,7 @@ async function demo() {
   const needAdmin = p => { if (p !== PASS) throw new Error('not admin'); };
   return {
     demo: true, now, sync: async () => { },
-    async info() { const d = db(); return { open: d.open, sets: d.sets.filter(s => s.active && s.questions.length).sort((a, b) => a.sort - b.sort || a.id - b.id).map(s => ({ id: s.id, name: s.name, count: s.questions.length })) }; },
+    async info() { const d = db(); return { open: d.open, bus_open: d.bus_open !== false, sets: d.sets.filter(s => s.active && s.questions.length).sort((a, b) => a.sort - b.sort || a.id - b.id).map(s => ({ id: s.id, name: s.name, count: s.questions.length })) }; },
     async setQuestions(id) { const s = db().sets.find(x => x.id === id && x.active); return s ? s.questions : null; },
     async create(code, key, meta, qs) {
       const d = db(); if (!d.open) return 'closed'; if (d.rooms[code]) return 'dup';
@@ -164,8 +165,9 @@ async function demo() {
     listen(code, host, h) { lis = { code, host, h }; setTimeout(() => h.status('SUBSCRIBED'), 0); },
     stop() { lis = null; },
     admin: {
-      async login(p) { if (p !== PASS) return null; return { open: db().open }; },
+      async login(p) { if (p !== PASS) return null; const d = db(); return { open: d.open, bus_open: d.bus_open !== false }; },
       async setOpen(p, open) { needAdmin(p); const d = db(); d.open = open; save(d); return open; },
+      async setBus(p, open) { needAdmin(p); const d = db(); d.bus_open = open; save(d); return open; },
       async changePassword(p) { needAdmin(p); throw new Error('demo'); },
       async sets(p) { needAdmin(p); return db().sets.slice().sort((a, b) => a.sort - b.sort || a.id - b.id); },
       async saveSet(p, s) {
