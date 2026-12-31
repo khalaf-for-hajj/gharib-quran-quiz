@@ -14,7 +14,7 @@ const dt = x => { try { return new Date(x).toLocaleString('ar-SA', { calendar: '
 const day = d => { const z = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); };
 
 let BE = null, pass = null, tab = 'status', st = { open: true };
-let rep = null, live = null, sets = null, edit = null, qf = null, arm = { k: null, t: 0 };
+let rep = null, live = null, sets = null, edit = null, qf = null, arm = { k: null, t: 0 }, purgeDate = '';
 const today = new Date();
 let range = { from: day(new Date(today.getTime() - 6 * 864e5)), to: day(today) };
 try { pass = sessionStorage.getItem('khalaf-admin'); } catch (e) { }
@@ -126,7 +126,7 @@ function settingsTab() {
     <button class="main" data-act="chPass" style="margin-top:10px">حفظ كلمة المرور</button></div>
   <div class="card" style="max-width:520px"><h2>حذف البيانات القديمة</h2>
     <p class="muted">يحذف كل الغرف ونتائجها التي أُنشئت قبل التاريخ المختار. نزّل التقرير أولاً إذا احتجته.</p>
-    <label for="purgeDate">حذف ما قبل تاريخ</label><input type="date" id="purgeDate">
+    <label for="purgeDate">حذف ما قبل تاريخ</label><input type="date" id="purgeDate" value="${esc(purgeDate)}">
     <div style="margin-top:10px">${armBtn('purge', 'حذف البيانات القديمة', 'linkbtn')}</div></div>
   <button class="alt" data-act="logout">تسجيل الخروج</button>`;
 }
@@ -272,9 +272,10 @@ const act = {
     try { await BE.admin.changePassword(pass, a); pass = a; try { sessionStorage.setItem('khalaf-admin', a); } catch (e) { } toast('تغيّرت كلمة المرور'); render(); } catch (e) { fail(e); }
   },
   async purge() {
-    const d = $('purgeDate').value; if (!d) return toast('اختر التاريخ أولاً');
-    if (!armed('purge')) return;
-    try { const n = await BE.admin.purge(pass, iso(d)); toast('حُذفت ' + ar(n) + ' غرفة'); } catch (e) { fail(e); }
+    const d = purgeDate || $('purgeDate').value; if (!d) return toast('اختر التاريخ أولاً');
+    purgeDate = d;
+    if (!armed('purge')) { toast('سيُحذف كل ما أُنشئ قبل ' + ar(d) + '. اضغط الزر مرة أخرى للتأكيد'); return; }
+    try { const n = await BE.admin.purge(pass, iso(d)); purgeDate = ''; toast('حُذفت ' + ar(n) + ' غرفة'); render(); } catch (e) { fail(e); }
   }
 };
 document.addEventListener('click', e => {
@@ -285,8 +286,12 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => {
   if (qf && /^f-/.test(e.target.id)) { qf.q = { ...readForm() }; if (e.target.id === 'f-v' || e.target.id === 'f-w') { const pos = e.target.selectionStart; render(); const el = $(e.target.id); if (el && pos != null) el.setSelectionRange(pos, pos); } }
   if (edit && /^set/.test(e.target.id)) edit.dirty = true;
+  if (e.target.id === 'purgeDate') purgeDate = e.target.value;
 });
-document.addEventListener('change', e => { if (e.target.id === 'xls' && e.target.files[0]) importXls(e.target.files[0]); });
+document.addEventListener('change', e => {
+  if (e.target.id === 'xls' && e.target.files[0]) importXls(e.target.files[0]);
+  if (e.target.id === 'purgeDate') purgeDate = e.target.value;
+});
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'pw') act.login(); });
 
 /* ---------- البدء ---------- */
