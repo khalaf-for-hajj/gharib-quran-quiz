@@ -66,7 +66,8 @@ nav button.on{background:#fff;color:#0f5f62;font-weight:700}
 <div class="demo" id="demo" hidden>وضع تجريبي: كلمة المرور 1234، والبيانات في هذا المتصفح فقط.</div>
 
 <style>
-main{padding-block:18px calc(100px + env(safe-area-inset-bottom,0px))}
+main{padding-block:18px 24px}
+.copyr{text-align:center;color:var(--soft);font:500 14px/1.6 "Noto Kufi Arabic",sans-serif;padding:18px 16px calc(100px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);margin-top:8px}
 .big{font:700 24px/1.4 "Noto Kufi Arabic",sans-serif;margin:4px 0}
 .status{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;border-radius:18px;padding:18px;margin-bottom:14px}
 .status.on{background:var(--okbg);border:2px solid var(--ok)}.status.off{background:var(--badbg);border:2px solid var(--bad)}
@@ -93,6 +94,7 @@ main{padding-block:18px calc(100px + env(safe-area-inset-bottom,0px))}
 .armed{background:var(--bad)!important;color:#fff!important;border-color:var(--bad)!important}
 </style>
 <main class="wrap" id="app"><p class="muted ui">جارٍ التحميل…</p></main>
+<footer class="copyr ui">جميع الحقوق محفوظة © حملة الخلف</footer>
 <div class="toast" id="toast" hidden></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>

@@ -49,7 +49,8 @@ header p{margin:2px 0 0;color:#cfe7e6;font-size:14px}
 <div class="demo" id="demo" hidden>وضع تجريبي: تعمل المسابقة بين نوافذ هذا المتصفح فقط. أضف إعدادات Supabase في ملف config.js لتعمل بين الأجهزة.</div>
 
 <style>
-main{padding-block:18px calc(120px + env(safe-area-inset-bottom,0px))}
+main{padding-block:18px 24px}
+.copyr{text-align:center;color:var(--soft);font:500 14px/1.6 "Noto Kufi Arabic",sans-serif;padding:18px 16px calc(100px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);margin-top:8px}
 .codein{text-align:center;font-size:28px;letter-spacing:.2em}.codein::placeholder{letter-spacing:0;font-size:20px}
 .code{font:700 clamp(52px,16vw,88px)/1 "Noto Kufi Arabic",sans-serif;letter-spacing:.08em;color:var(--teal);text-align:center;direction:ltr}
 @media (prefers-color-scheme:dark){.code{color:#5cc6c9}}
@@ -133,6 +134,7 @@ details.card summary{cursor:pointer;font-weight:700;min-height:32px}
 </style>
 <div class="conn" id="conn" hidden>انقطع الاتصال بالإنترنت… جارٍ إعادة الاتصال تلقائياً <button data-act="reload">تحديث</button></div>
 <main class="wrap" id="app"><p class="muted ui">جارٍ التحميل…</p></main>
+<footer class="copyr ui">جميع الحقوق محفوظة © حملة الخلف</footer>
 <div class="toast" id="toast" hidden></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
