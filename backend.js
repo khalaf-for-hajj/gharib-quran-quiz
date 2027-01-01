@@ -86,7 +86,7 @@ async function demo() {
   const save = d => localStorage.setItem(K, JSON.stringify(d));
   let d0 = read();
   if (!d0.sets) { // نبدأ بالأسئلة الموجودة في questions.js مقسّمة إلى مجموعات من ٢٠
-    const { Q } = await import('./questions.js?v=16');
+    const { Q } = await import('./questions.js?v=18');
     const names = ['المجموعة الأولى', 'المجموعة الثانية', 'المجموعة الثالثة'];
     d0 = { open: true, sets: [0, 1, 2].map(k => ({ id: k + 1, name: names[k], sort: k + 1, active: true, questions: Q.slice(k * 20, k * 20 + 20) })), nextSet: 4 };
     save(d0);
