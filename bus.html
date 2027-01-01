@@ -150,8 +150,8 @@ main{padding-block:18px 8px}
 <div class="closed wrap" id="busClosed" hidden><p>وضع الجهاز الواحد مغلق حالياً</p><small>أغلقته إدارة حملة الخلف. تستطيع المشاركة في المسابقة الجماعية بدلاً منه.</small><a href="index.html">المسابقة الجماعية</a></div>
 <script type="module">
 // إدارة الحملة تفتح وتغلق هذا الوضع. إذا لم يوجد إنترنت نعتمد آخر حالة عرفناها
-import { supabaseConfig } from './config.js?v=12';
-import { makeBackend } from './backend.js?v=12';
+import { supabaseConfig } from './config.js?v=13';
+import { makeBackend } from './backend.js?v=13';
 const show = open => { document.getElementById('busClosed').hidden = open; document.getElementById('q').hidden = !open; document.querySelector('.all').hidden = !open; };
 let last = true; try { last = localStorage.getItem('khalaf-bus-open') !== '0'; } catch (e) { }
 show(last);
@@ -162,7 +162,7 @@ try {
 } catch (e) { }
 </script>
 <script type="module">
-import { Q } from './questions.js';
+import { Q } from './questions.js?v=16';
 {
 const L=['أ','ب','ج','د'],KEY='khalaf-gharib-bus-v1',N=Q.length;
 const ar=n=>String(n).replace(/\d/g,d=>'٠١٢٣٤٥٦٧٨٩'[d]);

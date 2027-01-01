@@ -4,8 +4,8 @@
 //  - اللاعب يسمع صفّاً واحداً فقط: حالة الغرفة + ملخّص النتائج الذي يرسله المقدّم.
 //  - المقدّم وحده يسمع دخول اللاعبين وإجاباتهم، ويحسب النقاط، ثم يرسل الملخّص
 //    مرة واحدة عند كل تغيير (بداية السؤال، إظهار الجواب، دخول لاعبين جدد).
-import { supabaseConfig } from './config.js?v=12';
-import { makeBackend } from './backend.js?v=12';
+import { supabaseConfig } from './config.js?v=13';
+import { makeBackend } from './backend.js?v=13';
 
 const L = ['أ', 'ب', 'ج', 'د'];
 const $ = id => document.getElementById(id);

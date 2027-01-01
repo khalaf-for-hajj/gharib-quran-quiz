@@ -1,6 +1,6 @@
 // لوحة المشرف العام لمسابقة غريب القرآن — حملة الخلف
-import { supabaseConfig } from './config.js?v=12';
-import { makeBackend } from './backend.js?v=12';
+import { supabaseConfig } from './config.js?v=13';
+import { makeBackend } from './backend.js?v=13';
 
 const $ = id => document.getElementById(id);
 const ar = n => String(n ?? '').replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
